@@ -1347,27 +1347,31 @@
         .filter(c => c.name.toLowerCase().includes(query))
         .slice(0, 5);
 
+      const normQ = query.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const numMatch = query.match(/\d+/);
       const searchNum = numMatch ? parseInt(numMatch[0], 10) : null;
+      const isPanelIntent = /\b(?:panel|p)\b/i.test(query) || (searchNum !== null && /^(?:panel|p)?\s*[-–—:]?\s*\d+/i.test(query));
 
       const scoredPanels = [];
       for (let i = 0; i < searchCatalog.panels.length; i++) {
         const p = searchCatalog.panels[i];
         const l = p.label.toLowerCase();
-        const c = p.city.toLowerCase();
-        const pNumMatch = l.match(/panel\s*[-–—:]?\s*(\d+)/i);
+        const normL = l.replace(/[^a-z0-9]+/g, ' ').trim();
+        const pNumMatch = l.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
         const panelNum = pNumMatch ? parseInt(pNumMatch[1], 10) : null;
 
         let score = -1;
-        if (l === query) {
+        if (normL === normQ) {
           score = 1000;
         } else if (searchNum !== null && panelNum === searchNum) {
-          score = 900;
-        } else if (pNumMatch && pNumMatch[1].startsWith(query)) {
+          score = (normQ === `panel ${searchNum}` || normQ === `p ${searchNum}` || normQ === `${searchNum}`) ? 980 : 920;
+        } else if (normL.startsWith(normQ)) {
           score = 800;
-        } else if (l.startsWith(query)) {
+        } else if (normL.includes(normQ)) {
           score = 700;
-        } else if (l.includes(query) || c.includes(query)) {
+        } else if (pNumMatch && pNumMatch[1].startsWith(query)) {
+          score = 650;
+        } else if (l.includes(query) || p.city.toLowerCase().includes(query)) {
           score = 500;
         }
 
@@ -1391,19 +1395,7 @@
 
       let html = '';
 
-      if (matchedCities.length > 0) {
-        html += `<div class="dropdown-header">Cities (${matchedCities.length})</div>`;
-        matchedCities.forEach(c => {
-          html += `
-            <button type="button" class="dropdown-item" data-type="city" data-val="${esc(c.name)}">
-              <div class="item-main">
-                <span class="item-title">📍 ${highlightMatch(c.name, query)}</span>
-              </div>
-              <span class="item-badge">${c.count.toLocaleString()}</span>
-            </button>`;
-        });
-      }
-
+      // Prioritize Panels at top when user is searching for panels or numbers
       if (matchedPanels.length > 0) {
         html += `<div class="dropdown-header">Panels (${matchedPanels.length})</div>`;
         matchedPanels.forEach(p => {
@@ -1415,6 +1407,19 @@
                 <span class="item-sub">${esc(p.city)} · ${esc(p.lane)}</span>
               </div>
               <span class="item-badge">${count} lights</span>
+            </button>`;
+        });
+      }
+
+      if (matchedCities.length > 0) {
+        html += `<div class="dropdown-header">Cities (${matchedCities.length})</div>`;
+        matchedCities.forEach(c => {
+          html += `
+            <button type="button" class="dropdown-item" data-type="city" data-val="${esc(c.name)}">
+              <div class="item-main">
+                <span class="item-title">📍 ${highlightMatch(c.name, query)}</span>
+              </div>
+              <span class="item-badge">${c.count.toLocaleString()}</span>
             </button>`;
         });
       }
@@ -1459,10 +1464,10 @@
         if (city && byId('citySelect').value && byId('citySelect').value !== city) {
           byId('citySelect').value = city;
         }
-        byId('searchInput').value = '';
-        byId('clearSearch').style.display = 'none';
-        applyFilters(false);
-        activatePanelCircuit(itemEl.dataset.key, false);
+        byId('searchInput').value = val;
+        byId('clearSearch').style.display = 'block';
+        clearTimeout(searchTimer);
+        activatePanelCircuit(itemEl.dataset.key, true);
       } else if (type === 'road') {
         if (city && byId('citySelect').value && byId('citySelect').value !== city) {
           byId('citySelect').value = city;
@@ -1607,6 +1612,21 @@
 
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
+          // If input specifically specifies a panel number e.g. "Panel 215", "Panel-215", "P215", "215"
+          const panelNumMatch = val.trim().match(/^(?:panel|p)?\s*[-–—:]?\s*(\d+)$/i);
+          if (panelNumMatch && val.trim().length >= 2) {
+            const num = parseInt(panelNumMatch[1], 10);
+            const pKey = 'p' + num;
+            const match = panelsByName.get(pKey) || panelsByName.get('panel ' + num) || searchCatalog.panels.find(p => {
+              const m = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+              return m && parseInt(m[1], 10) === num;
+            });
+            if (match) {
+              activatePanelCircuit(match.key, true);
+              return;
+            }
+          }
+
           clearActiveCircuit(false);
           applyFilters(true);
 
@@ -1656,8 +1676,10 @@
           items[activeDropdownIdx].scrollIntoView({ block: 'nearest' });
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          if (searchDropdown.classList.contains('show') && activeDropdownIdx >= 0 && items[activeDropdownIdx]) {
-            selectDropdownOption(items[activeDropdownIdx]);
+          clearTimeout(searchTimer);
+          const targetItem = (activeDropdownIdx >= 0 && items[activeDropdownIdx]) ? items[activeDropdownIdx] : items[0];
+          if (searchDropdown.classList.contains('show') && targetItem) {
+            selectDropdownOption(targetItem);
             return;
           }
           // Enter pressed directly: run smart query
@@ -3087,7 +3109,7 @@
           .trim();
         query = cleaned || rawInput;
       }
-      const queryTokens = query ? query.split(/[, ]+/).filter(t => t.length > 1 && !['near', 'the', 'at', 'in', 'on'].includes(t)) : [];
+      const queryTokens = query ? query.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 1 && !['near', 'the', 'at', 'in', 'on'].includes(t)) : [];
       const status = byId('statusSelect').value;
       const phase = byId('phaseSelect') ? byId('phaseSelect').value : 'all';
       const ward = byId('wardSelect') ? byId('wardSelect').value : 'all';
@@ -3413,11 +3435,11 @@
     // =========================================================================
     function activatePanelCircuit(panelKey, openPopupOnPanel = false) {
       activePanelKey = panelKey;
-      const circuitItems = filteredList.filter(r => r.panelKey === panelKey);
+      const circuitItems = allRecords.filter(r => r.panelKey === panelKey);
 
       if (circuitItems.length > 0) {
         const bounds = L.latLngBounds(circuitItems.map(r => [r.lat, r.lng]));
-        map.fitBounds(bounds.pad(0.18), { maxZoom: 19, animate: true });
+        map.fitBounds(bounds.pad(0.18), { maxZoom: 17, animate: true });
       }
 
       renderViewportSmart();
@@ -3437,7 +3459,7 @@
             .setLatLng([panelRec.lat, panelRec.lng])
             .setContent(buildPopupHtml(panelRec))
             .openOn(map);
-        }, 160);
+        }, 320);
       }
     }
 

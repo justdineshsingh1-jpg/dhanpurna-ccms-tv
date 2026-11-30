@@ -2110,9 +2110,38 @@
         })
         .slice(0, 5);
 
-      const matchedPanels = searchCatalog.panels
-        .filter(p => p.label.toLowerCase().includes(query) || p.city.toLowerCase().includes(query))
-        .slice(0, 8);
+      const numMatch = query.match(/\d+/);
+      const searchNum = numMatch ? parseInt(numMatch[0], 10) : null;
+
+      const scoredPanels = [];
+      for (let i = 0; i < searchCatalog.panels.length; i++) {
+        const p = searchCatalog.panels[i];
+        const l = p.label.toLowerCase();
+        const normL = l.replace(/[^a-z0-9]+/g, ' ').trim();
+        const pNumMatch = l.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+        const panelNum = pNumMatch ? parseInt(pNumMatch[1], 10) : null;
+
+        let score = -1;
+        if (normL === normQ) {
+          score = 1000;
+        } else if (searchNum !== null && panelNum === searchNum) {
+          score = (normQ === `panel ${searchNum}` || normQ === `p ${searchNum}` || normQ === `${searchNum}`) ? 980 : 920;
+        } else if (normL.startsWith(normQ)) {
+          score = 800;
+        } else if (normL.includes(normQ)) {
+          score = 700;
+        } else if (pNumMatch && pNumMatch[1].startsWith(query)) {
+          score = 650;
+        } else if (l.includes(query) || p.city.toLowerCase().includes(query)) {
+          score = 500;
+        }
+
+        if (score >= 0) {
+          scoredPanels.push({ ...p, _score: score, _num: panelNum });
+        }
+      }
+      scoredPanels.sort((a, b) => b._score - a._score || (a._num || 9999) - (b._num || 9999) || a.label.localeCompare(b.label));
+      const matchedPanels = scoredPanels.slice(0, 16);
 
       const matchedRoads = searchCatalog.roads
         .filter(r => r.label.toLowerCase().includes(query) || r.city.toLowerCase().includes(query))
@@ -2126,19 +2155,6 @@
 
       let html = '';
 
-      if (matchedCities.length > 0) {
-        html += `<div class="dropdown-header">Cities (${matchedCities.length})</div>`;
-        matchedCities.forEach(c => {
-          html += `
-            <button type="button" class="dropdown-item" data-type="city" data-val="${esc(c.name)}">
-              <div class="item-main">
-                <span class="item-title">📍 ${highlightMatch(c.name, query)}</span>
-              </div>
-              <span class="item-badge">${c.count.toLocaleString()} lights</span>
-            </button>`;
-        });
-      }
-
       if (matchedPanels.length > 0) {
         html += `<div class="dropdown-header">Panels (${matchedPanels.length})</div>`;
         matchedPanels.forEach(p => {
@@ -2149,6 +2165,19 @@
                 <span class="item-sub">${esc(p.city)} · ${esc(p.lane)}</span>
               </div>
               <span class="item-badge">${p.count} pts</span>
+            </button>`;
+        });
+      }
+
+      if (matchedCities.length > 0) {
+        html += `<div class="dropdown-header">Cities (${matchedCities.length})</div>`;
+        matchedCities.forEach(c => {
+          html += `
+            <button type="button" class="dropdown-item" data-type="city" data-val="${esc(c.name)}">
+              <div class="item-main">
+                <span class="item-title">📍 ${highlightMatch(c.name, query)}</span>
+              </div>
+              <span class="item-badge">${c.count.toLocaleString()} lights</span>
             </button>`;
         });
       }
@@ -2193,9 +2222,9 @@
         if (city && byId('citySelect').value && byId('citySelect').value !== city) {
           byId('citySelect').value = city;
         }
-        byId('searchInput').value = '';
-        byId('clearSearch').style.display = 'none';
-        applyFilters(false);
+        byId('searchInput').value = val;
+        byId('clearSearch').style.display = 'block';
+        clearTimeout(searchTimer);
         activatePanelCircuit(itemEl.dataset.key, true);
       } else if (type === 'road') {
         if (city && byId('citySelect').value && byId('citySelect').value !== city) {
@@ -2920,6 +2949,19 @@
 
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
+          // If query specifies a panel number e.g. "Panel 215", "Panel-215", "P215", "215"
+          const panelNumMatch = val.trim().match(/^(?:panel|p)?\s*[-–—:]?\s*(\d+)$/i);
+          if (panelNumMatch && val.trim().length >= 2) {
+            const num = parseInt(panelNumMatch[1], 10);
+            const match = searchCatalog.panels.find(p => {
+              const m = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+              return m && parseInt(m[1], 10) === num;
+            });
+            if (match) {
+              activatePanelCircuit(match.key, true);
+              return;
+            }
+          }
           clearActiveCircuit(false);
           applyFilters(true);
         }, 220);
@@ -2943,9 +2985,13 @@
           activeDropdownIdx = (activeDropdownIdx - 1 + items.length) % items.length;
           items.forEach((el, idx) => el.classList.toggle('active', idx === activeDropdownIdx));
           items[activeDropdownIdx].scrollIntoView({ block: 'nearest' });
-        } else if (e.key === 'Enter' && activeDropdownIdx >= 0) {
+        } else if (e.key === 'Enter') {
           e.preventDefault();
-          selectDropdownOption(items[activeDropdownIdx]);
+          clearTimeout(searchTimer);
+          const targetItem = (activeDropdownIdx >= 0 && items[activeDropdownIdx]) ? items[activeDropdownIdx] : items[0];
+          if (targetItem) {
+            selectDropdownOption(targetItem);
+          }
         } else if (e.key === 'Escape') {
           searchDropdown.classList.remove('show');
         }
