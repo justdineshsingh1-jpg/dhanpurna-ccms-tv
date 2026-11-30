@@ -719,6 +719,106 @@
     const byId = id => document.getElementById(id);
 
     // =========================================================================
+    // 2A. MULTILINGUAL & INDIC DIGIT PARSER (Ward 1-60 in EN, HI, AS)
+    // =========================================================================
+    function normalizeIndicDigits(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/[\u0966-\u096F]/g, d => String(d.charCodeAt(0) - 0x0966))
+        .replace(/[\u09E6-\u09EF]/g, d => String(d.charCodeAt(0) - 0x09E6));
+    }
+
+    const MULTILINGUAL_NUMBERS = {
+      // English words 1-60
+      'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+      'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20,
+      'twenty one': 21, 'twenty two': 22, 'twenty three': 23, 'twenty four': 24, 'twenty five': 25, 'twenty six': 26, 'twenty seven': 27, 'twenty eight': 28, 'twenty nine': 29, 'thirty': 30,
+      'thirty one': 31, 'thirty two': 32, 'thirty three': 33, 'thirty four': 34, 'thirty five': 35, 'thirty six': 36, 'thirty seven': 37, 'thirty eight': 38, 'thirty nine': 39, 'forty': 40,
+      'forty one': 41, 'forty two': 42, 'forty three': 43, 'forty four': 44, 'forty five': 45, 'forty six': 46, 'forty seven': 47, 'forty eight': 48, 'forty nine': 49, 'fifty': 50,
+      'fifty one': 51, 'fifty two': 52, 'fifty three': 53, 'fifty four': 54, 'fifty five': 55, 'fifty six': 56, 'fifty seven': 57, 'fifty eight': 58, 'fifty nine': 59, 'sixty': 60,
+
+      // Hindi Devanagari script 1-60
+      'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'छः': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
+      'ग्यारह': 11, 'बारह': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'पन्द्रह': 15, 'सोलह': 16, 'सत्रह': 17, 'अठारह': 18, 'अट्ठारह': 18, 'उन्नीस': 19, 'बीस': 20,
+      'इक्कीस': 21, 'बाईस': 22, 'तेईस': 23, 'चौबीस': 24, 'पच्चीस': 25, 'छब्बीस': 26, 'सत्ताईस': 27, 'अट्ठाईस': 28, 'उनतीस': 29, 'तीस': 30,
+      'इकतीस': 31, 'बत्तीस': 32, 'तैंतीस': 33, 'चौंतीस': 34, 'पैंतीस': 35, 'छत्तीस': 36, 'सैंतीस': 37, 'अड़तीस': 38, 'उनतालीस': 39, 'चालीस': 40,
+      'इकतालीस': 41, 'बयालीस': 42, 'तैंतालीस': 43, 'चवालीस': 44, 'पैंतालीस': 45, 'छियालीस': 46, 'सैंतालीस': 47, 'अड़तालीस': 48, 'उनचास': 49, 'पचास': 50,
+      'एकावन': 51, 'बावन': 52, 'तिरपन': 53, 'चौवन': 54, 'बचपन': 55, 'पचपन': 55, 'छप्पन': 56, 'सत्तावन': 57, 'अट्ठावन': 58, 'उनसठ': 59, 'साठ': 60,
+
+      // Hindi Transliterated Latin 1-60 (Exclude 'no' which is English abbreviation for number)
+      'ek': 1, 'do': 2, 'teen': 3, 'chaar': 4, 'char': 4, 'paanch': 5, 'panch': 5, 'chhah': 6, 'che': 6, 'chhe': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'ath': 8, 'nau': 9, 'now': 9, 'nav': 9, 'das': 10, 'dus': 10,
+      'gyarah': 11, 'gyara': 11, 'barah': 12, 'bara': 12, 'terah': 13, 'tera': 13, 'chaudah': 14, 'chauda': 14, 'chouda': 14, 'pandrah': 15, 'pandra': 15, 'solah': 16, 'sola': 16, 'satrah': 17, 'satra': 17, 'atharah': 18, 'athara': 18, 'unnis': 19, 'bees': 20, 'bis': 20,
+      'ikkees': 21, 'ikkis': 21, 'baais': 22, 'bais': 22, 'teis': 23, 'chaubees': 24, 'chaubis': 24, 'pachchees': 25, 'pachis': 25, 'chhabbees': 26, 'chhattis': 36, 'sattais': 27, 'atthaais': 28, 'atthais': 28, 'untees': 29, 'untis': 29, 'tees': 30, 'tis': 30,
+      'iktees': 31, 'iktis': 31, 'battis': 32, 'tentees': 33, 'tentis': 33, 'chautees': 34, 'chautis': 34, 'paintees': 35, 'paintis': 35, 'saintees': 37, 'saintis': 37, 'adhtees': 38, 'adtis': 38, 'untaalees': 39, 'untalis': 39, 'chaalees': 40, 'chalis': 40,
+      'iktalis': 41, 'bayalis': 42, 'taintalis': 43, 'chavalis': 44, 'paitalis': 45, 'chhiyalis': 46, 'saintalis': 47, 'adhtalis': 48, 'adtalis': 48, 'unchaas': 49, 'unchas': 49, 'pachaas': 50, 'pachas': 50,
+      'ikyavan': 51, 'baavan': 52, 'tirepan': 53, 'tirpan': 53, 'chauvan': 54, 'chouvan': 54, 'pachpan': 55, 'chhappan': 56, 'sattawan': 57, 'satavan': 57, 'atthawan': 58, 'athavan': 58, 'unsath': 59, 'saath': 60, 'saathi': 60, 'sath': 60,
+
+      // Assamese script 1-60
+      'এক': 1, 'দুই': 2, 'তিনি': 3, 'চাৰি': 4, 'পাঁচ': 5, 'ছয়': 6, 'সাত': 7, 'আঠ': 8, 'ন': 9, 'দহ': 10,
+      'এঘাৰ': 11, 'বাৰ': 12, 'তেৰ': 13, 'চৈধ্য': 14, 'পোন্ধৰ': 15, 'ষোল্ল': 16, 'সোতৰ': 17, 'ওঠৰ': 18, 'ঊনৈশ': 19, 'বিশ': 20,
+      'একৈশ': 21, 'বাইশ': 22, 'তেইশ': 23, 'চৌব্বিশ': 24, 'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাইশ': 27, 'আঠাইশ': 28, 'ঊনত্ৰিশ': 29, 'ত্ৰিশ': 30,
+      'একত্রিশ': 31, 'বত্রিশ': 32, 'তেত্রিশ': 33, 'চৌত্রিশ': 34, 'পঁয়ত্রিশ': 35, 'ছত্রিশ': 36, 'সাঁয়ত্রিশ': 37, 'আঠত্রিশ': 38, 'ঊনচল্লিশ': 39, 'চল্লিশ': 40,
+      'একচল্লিশ': 41, 'বিয়াল্লিশ': 42, 'তেতাল্লিশ': 43, 'চৌচল্লিশ': 44, 'পঞ্চচল্লিশ': 45, 'ছেচল্লিশ': 46, 'সাতচল্লিশ': 47, 'আটচল্লিশ': 48, 'ঊনপঞ্চাশ': 49, 'পঞ্চাশ': 50,
+      'একান্ন': 51, 'বাৱন্ন': 52, 'তিৱন্ন': 53, 'চৌৱন্ন': 54, 'পঞ্চান্ন': 55, 'ছাপ্পান্ন': 56, 'সাতান্ন': 57, 'আঠান্ন': 58, 'ঊনষাঠি': 59, 'ষাঠি': 60,
+
+      // Assamese Transliterated Latin 1-60
+      'dui': 2, 'tini': 3, 'sari': 4, 'chari': 4, 'pas': 5, 'paas': 5, 'soy': 6, 'choy': 6, 'xat': 7, 'hat': 7, 'na': 9, 'noh': 9, 'doh': 10,
+      'egaro': 11, 'egharo': 11, 'baro': 12, 'tero': 13, 'souddho': 14, 'chauddho': 14, 'pondhoro': 15, 'xullo': 16, 'sullo': 16, 'xotoro': 17, 'sotoro': 17, 'atharo': 18, 'unnis': 19, 'uneish': 19,
+      'ekaish': 21, 'baish': 22, 'teish': 23, 'soubish': 24, 'chaubish': 24, 'poshis': 25, 'panchis': 25, 'sabbish': 26, 'chabbish': 26, 'xataish': 27, 'sataish': 27, 'athaish': 28, 'untrish': 29, 'trish': 30,
+      'ektirish': 31, 'botirish': 32, 'tetirish': 33, 'soutirish': 34, 'choutirish': 34, 'pootirish': 35, 'pantirish': 35, 'soyotirish': 36, 'choyotirish': 36, 'xattirish': 37, 'sattirish': 37, 'aattirish': 38, 'uncollish': 39, 'unchollish': 39, 'collish': 40, 'chollish': 40,
+      'ekcollish': 41, 'ekchollish': 41, 'biyallish': 42, 'tetallish': 43, 'souwallish': 44, 'chouwallish': 44, 'pootallish': 45, 'pantallish': 45, 'seyallish': 46, 'cheyallish': 46, 'xatcollish': 47, 'satcollish': 47, 'aatcollish': 48, 'unponcaash': 49, 'unpanchash': 49, 'poncaash': 50, 'panchash': 50,
+      'ekaubon': 51, 'baubon': 52, 'tirepon': 53, 'soupon': 54, 'choupon': 54, 'pospon': 55, 'panchpon': 55, 'sappon': 56, 'chhappon': 56, 'xattaubon': 57, 'sattaubon': 57, 'aatthaubon': 58, 'atthanbon': 58, 'unxaathi': 59, 'unsathi': 59, 'xaathi': 60, 'xaath': 60, 'xathi': 60, 'sathi': 60
+    };
+
+    function parseWardQuery(text) {
+      if (!text) return null;
+      const s = normalizeIndicDigits(text).toLowerCase().trim();
+
+      // Explicit pattern: "ward 11", "ward no 11", "ward no. 11", "ward number 11", "वार्ड 11", "ৱাৰ্ড ১১"
+      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
+      // Reverse pattern: "11 ward", "11 no ward", "11 number ward", "11 नं वार्ड"
+      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i;
+
+      const m = s.match(wardPattern) || s.match(numFirstPattern);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (num >= 1 && num <= 60) return num;
+      }
+
+      // Word-based number check e.g. "ward gyarah", "वार्ड ग्यारह", "ৱাৰ্ড এঘাৰ", "ward egaro", "ward one", "ward no one"
+      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i.test(s);
+      if (isWard) {
+        const cleanS = s
+          .replace(/(?:ward|वार्ड|ৱাৰ্ড|waad|word)/gi, ' ')
+          .replace(/(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)/gi, ' ')
+          .trim();
+
+        const dMatch = cleanS.match(/\b(\d+)\b/);
+        if (dMatch) {
+          const num = parseInt(dMatch[1], 10);
+          if (num >= 1 && num <= 60) return num;
+        }
+
+        const tokens = cleanS.split(/[\s,–—\-#]+/).filter(Boolean);
+        for (let i = 0; i < tokens.length - 1; i++) {
+          const phrase = `${tokens[i]} ${tokens[i + 1]}`;
+          if (MULTILINGUAL_NUMBERS[phrase] !== undefined) {
+            const val = MULTILINGUAL_NUMBERS[phrase];
+            if (val >= 1 && val <= 60) return val;
+          }
+        }
+        for (const t of tokens) {
+          if (MULTILINGUAL_NUMBERS[t] !== undefined) {
+            const val = MULTILINGUAL_NUMBERS[t];
+            if (val >= 1 && val <= 60) return val;
+          }
+        }
+      }
+
+      return null;
+    }
+
+    // =========================================================================
     // 2B. PRE-RENDERED HIGH-PERFORMANCE SPRITES (60 FPS on TV & Mobile)
     // =========================================================================
     function createPinSprite(w, h, pinColor) {
@@ -1356,31 +1456,35 @@
       const searchNum = numMatch ? parseInt(numMatch[0], 10) : null;
       const isPanelIntent = /\b(?:panel|p)\b/i.test(query) || (searchNum !== null && /^(?:panel|p)?\s*[-–—:]?\s*\d+/i.test(query));
 
+      const isWardQuery = parseWardQuery(rawVal) !== null || /(?:ward|वार्ड|ৱাৰ্ড|waad)/i.test(query);
+
       const scoredPanels = [];
-      for (let i = 0; i < searchCatalog.panels.length; i++) {
-        const p = searchCatalog.panels[i];
-        const l = p.label.toLowerCase();
-        const normL = l.replace(/[^a-z0-9]+/g, ' ').trim();
-        const pNumMatch = l.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
-        const panelNum = pNumMatch ? parseInt(pNumMatch[1], 10) : null;
+      if (!isWardQuery) {
+        for (let i = 0; i < searchCatalog.panels.length; i++) {
+          const p = searchCatalog.panels[i];
+          const l = p.label.toLowerCase();
+          const normL = l.replace(/[^a-z0-9]+/g, ' ').trim();
+          const pNumMatch = l.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+          const panelNum = pNumMatch ? parseInt(pNumMatch[1], 10) : null;
 
-        let score = -1;
-        if (normL === normQ) {
-          score = 1000;
-        } else if (searchNum !== null && panelNum === searchNum) {
-          score = (normQ === `panel ${searchNum}` || normQ === `p ${searchNum}` || normQ === `${searchNum}`) ? 980 : 920;
-        } else if (normL.startsWith(normQ)) {
-          score = 800;
-        } else if (normL.includes(normQ)) {
-          score = 700;
-        } else if (pNumMatch && pNumMatch[1].startsWith(query)) {
-          score = 650;
-        } else if (l.includes(query) || p.city.toLowerCase().includes(query)) {
-          score = 500;
-        }
+          let score = -1;
+          if (normL === normQ) {
+            score = 1000;
+          } else if (searchNum !== null && panelNum === searchNum) {
+            score = (normQ === `panel ${searchNum}` || normQ === `p ${searchNum}` || normQ === `${searchNum}`) ? 980 : 920;
+          } else if (normL.startsWith(normQ)) {
+            score = 800;
+          } else if (normL.includes(normQ)) {
+            score = 700;
+          } else if (pNumMatch && pNumMatch[1].startsWith(query)) {
+            score = 650;
+          } else if (l.includes(query) || p.city.toLowerCase().includes(query)) {
+            score = 500;
+          }
 
-        if (score >= 0) {
-          scoredPanels.push({ ...p, _score: score, _num: panelNum });
+          if (score >= 0) {
+            scoredPanels.push({ ...p, _score: score, _num: panelNum });
+          }
         }
       }
 
@@ -1388,7 +1492,10 @@
       const matchedPanels = scoredPanels.slice(0, 16);
 
       const matchedRoads = searchCatalog.roads
-        .filter(r => r.label.toLowerCase().includes(query) || r.city.toLowerCase().includes(query))
+        .filter(r => {
+          if (isWardQuery && r.label.toLowerCase().includes('ward st')) return false;
+          return r.label.toLowerCase().includes(query) || r.city.toLowerCase().includes(query);
+        })
         .slice(0, 10);
 
       // Check Ward matches
@@ -1970,100 +2077,12 @@
       'sau': 100, 'so': 100
     };
 
-    function normalizeIndicDigits(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/[\u0966-\u096F]/g, d => String(d.charCodeAt(0) - 0x0966))
-        .replace(/[\u09E6-\u09EF]/g, d => String(d.charCodeAt(0) - 0x09E6));
-    }
-
-    const MULTILINGUAL_NUMBERS = {
-      // English words 1-60
-      'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
-      'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20,
-      'twenty one': 21, 'twenty two': 22, 'twenty three': 23, 'twenty four': 24, 'twenty five': 25, 'twenty six': 26, 'twenty seven': 27, 'twenty eight': 28, 'twenty nine': 29, 'thirty': 30,
-      'thirty one': 31, 'thirty two': 32, 'thirty three': 33, 'thirty four': 34, 'thirty five': 35, 'thirty six': 36, 'thirty seven': 37, 'thirty eight': 38, 'thirty nine': 39, 'forty': 40,
-      'forty one': 41, 'forty two': 42, 'forty three': 43, 'forty four': 44, 'forty five': 45, 'forty six': 46, 'forty seven': 47, 'forty eight': 48, 'forty nine': 49, 'fifty': 50,
-      'fifty one': 51, 'fifty two': 52, 'fifty three': 53, 'fifty four': 54, 'fifty five': 55, 'fifty six': 56, 'fifty seven': 57, 'fifty eight': 58, 'fifty nine': 59, 'sixty': 60,
-
-      // Hindi Devanagari script 1-60
-      'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'छः': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
-      'ग्यारह': 11, 'बारह': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'पन्द्रह': 15, 'सोलह': 16, 'सत्रह': 17, 'अठारह': 18, 'अट्ठारह': 18, 'उन्नीस': 19, 'बीस': 20,
-      'इक्कीस': 21, 'बाईस': 22, 'तेईस': 23, 'चौबीस': 24, 'पच्चीस': 25, 'छब्बीस': 26, 'सत्ताईस': 27, 'अट्ठाईस': 28, 'उनतीस': 29, 'तीस': 30,
-      'इकतीस': 31, 'बत्तीस': 32, 'तैंतीस': 33, 'चौंतीस': 34, 'पैंतीस': 35, 'छत्तीस': 36, 'सैंतीस': 37, 'अड़तीस': 38, 'उनतालीस': 39, 'चालीस': 40,
-      'इकतालीस': 41, 'बयालीस': 42, 'तैंतालीस': 43, 'चवालीस': 44, 'पैंतालीस': 45, 'छियालीस': 46, 'सैंतालीस': 47, 'अड़तालीस': 48, 'उनचास': 49, 'पचास': 50,
-      'एकावन': 51, 'बावन': 52, 'तिरपन': 53, 'चौवन': 54, 'बचपन': 55, 'पचपन': 55, 'छप्पन': 56, 'सत्तावन': 57, 'अट्ठावन': 58, 'उनसठ': 59, 'साठ': 60,
-
-      // Hindi Transliterated Latin 1-60
-      'ek': 1, 'do': 2, 'teen': 3, 'chaar': 4, 'char': 4, 'paanch': 5, 'panch': 5, 'chhah': 6, 'che': 6, 'chhe': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'ath': 8, 'nau': 9, 'no': 9, 'das': 10, 'dus': 10,
-      'gyarah': 11, 'gyara': 11, 'barah': 12, 'bara': 12, 'terah': 13, 'tera': 13, 'chaudah': 14, 'chauda': 14, 'chouda': 14, 'pandrah': 15, 'pandra': 15, 'solah': 16, 'sola': 16, 'satrah': 17, 'satra': 17, 'atharah': 18, 'athara': 18, 'unnis': 19, 'bees': 20, 'bis': 20,
-      'ikkees': 21, 'ikkis': 21, 'baais': 22, 'bais': 22, 'teis': 23, 'chaubees': 24, 'chaubis': 24, 'pachchees': 25, 'pachis': 25, 'chhabbees': 26, 'chhattis': 36, 'sattais': 27, 'atthaais': 28, 'atthais': 28, 'untees': 29, 'untis': 29, 'tees': 30, 'tis': 30,
-      'iktees': 31, 'iktis': 31, 'battis': 32, 'tentees': 33, 'tentis': 33, 'chautees': 34, 'chautis': 34, 'paintees': 35, 'paintis': 35, 'saintees': 37, 'saintis': 37, 'adhtees': 38, 'adtis': 38, 'untaalees': 39, 'untalis': 39, 'chaalees': 40, 'chalis': 40,
-      'iktalis': 41, 'bayalis': 42, 'taintalis': 43, 'chavalis': 44, 'paitalis': 45, 'chhiyalis': 46, 'saintalis': 47, 'adhtalis': 48, 'adtalis': 48, 'unchaas': 49, 'unchas': 49, 'pachaas': 50, 'pachas': 50,
-      'ikyavan': 51, 'baavan': 52, 'tirepan': 53, 'tirpan': 53, 'chauvan': 54, 'chouvan': 54, 'pachpan': 55, 'chhappan': 56, 'sattawan': 57, 'satavan': 57, 'atthawan': 58, 'athavan': 58, 'unsath': 59, 'saath': 60, 'sath': 60,
-
-      // Assamese script 1-60
-      'এক': 1, 'দুই': 2, 'তিনি': 3, 'চাৰি': 4, 'পাঁচ': 5, 'ছয়': 6, 'সাত': 7, 'আঠ': 8, 'ন': 9, 'দহ': 10,
-      'এঘাৰ': 11, 'বাৰ': 12, 'তেৰ': 13, 'চৈধ্য': 14, 'পোন্ধৰ': 15, 'ষোল্ল': 16, 'সোতৰ': 17, 'ওঠৰ': 18, 'ঊনৈশ': 19, 'বিশ': 20,
-      'একৈশ': 21, 'বাইশ': 22, 'তেইশ': 23, 'চৌব্বিশ': 24, 'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাইশ': 27, 'আঠাইশ': 28, 'ঊনত্ৰিশ': 29, 'ত্ৰিশ': 30,
-      'একত্রিশ': 31, 'বত্রিশ': 32, 'তেত্রিশ': 33, 'চৌত্রিশ': 34, 'পঁয়ত্রিশ': 35, 'ছত্রিশ': 36, 'সাঁয়ত্রিশ': 37, 'আঠত্রিশ': 38, 'ঊনচল্লিশ': 39, 'চল্লিশ': 40,
-      'একচল্লিশ': 41, 'বিয়াল্লিশ': 42, 'তেতাল্লিশ': 43, 'চৌচল্লিশ': 44, 'পঞ্চচল্লিশ': 45, 'ছেচল্লিশ': 46, 'সাতচল্লিশ': 47, 'আটচল্লিশ': 48, 'ঊনপঞ্চাশ': 49, 'পঞ্চাশ': 50,
-      'একান্ন': 51, 'বাৱন্ন': 52, 'তিৱন্ন': 53, 'চৌৱন্ন': 54, 'পঞ্চান্ন': 55, 'ছাপ্পান্ন': 56, 'সাতান্ন': 57, 'আঠান্ন': 58, 'ঊনষাঠি': 59, 'ষাঠি': 60,
-
-      // Assamese Transliterated Latin 1-60
-      'dui': 2, 'tini': 3, 'sari': 4, 'chari': 4, 'pas': 5, 'paas': 5, 'soy': 6, 'choy': 6, 'xat': 7, 'hat': 7, 'doh': 10,
-      'egaro': 11, 'egharo': 11, 'baro': 12, 'tero': 13, 'souddho': 14, 'chauddho': 14, 'pondhoro': 15, 'xullo': 16, 'sullo': 16, 'xotoro': 17, 'sotoro': 17, 'atharo': 18, 'unnis': 19, 'uneish': 19,
-      'ekaish': 21, 'baish': 22, 'teish': 23, 'soubish': 24, 'chaubish': 24, 'poshis': 25, 'panchis': 25, 'sabbish': 26, 'chabbish': 26, 'xataish': 27, 'sataish': 27, 'athaish': 28, 'untrish': 29, 'trish': 30,
-      'ektirish': 31, 'botirish': 32, 'tetirish': 33, 'soutirish': 34, 'choutirish': 34, 'pootirish': 35, 'pantirish': 35, 'soyotirish': 36, 'choyotirish': 36, 'xattirish': 37, 'sattirish': 37, 'aattirish': 38, 'uncollish': 39, 'unchollish': 39, 'collish': 40, 'chollish': 40,
-      'ekcollish': 41, 'ekchollish': 41, 'biyallish': 42, 'tetallish': 43, 'souwallish': 44, 'chouwallish': 44, 'pootallish': 45, 'pantallish': 45, 'seyallish': 46, 'cheyallish': 46, 'xatcollish': 47, 'satcollish': 47, 'aatcollish': 48, 'unponcaash': 49, 'unpanchash': 49, 'poncaash': 50, 'panchash': 50,
-      'ekaubon': 51, 'baubon': 52, 'tirepon': 53, 'soupon': 54, 'choupon': 54, 'pospon': 55, 'panchpon': 55, 'sappon': 56, 'chhappon': 56, 'xattaubon': 57, 'sattaubon': 57, 'aatthaubon': 58, 'atthanbon': 58, 'unxaathi': 59, 'unsathi': 59, 'xaathi': 60, 'sathi': 60
-    };
-
-    function parseWardQuery(text) {
-      if (!text) return null;
-      const s = normalizeIndicDigits(text).toLowerCase().trim();
-
-      // Check if text mentions Ward in English, Hindi, or Assamese
-      // English: ward, ward no, ward number
-      // Hindi: वार्ड, वार्ड नंबर, वार्ड नम्बर, वार्ड नं
-      // Assamese: ৱাৰ্ড, ৱাৰ্ড নম্বৰ, ৱাৰ্ড নং
-      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
-      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i;
-
-      const m = s.match(wardPattern) || s.match(numFirstPattern);
-      if (m) {
-        const num = parseInt(m[1], 10);
-        if (num >= 1 && num <= 60) return num;
-      }
-
-      // Word-based number check e.g. "ward gyarah", "वार्ड ग्यारह", "ৱাৰ্ড এঘাৰ", "ward egaro"
-      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i.test(s);
-      if (isWard) {
-        const tokens = s.split(/[\s,–—\-#]+/);
-        for (const t of tokens) {
-          if (MULTILINGUAL_NUMBERS[t] !== undefined) {
-            const val = MULTILINGUAL_NUMBERS[t];
-            if (val >= 1 && val <= 60) return val;
-          }
-        }
-        for (let i = 0; i < tokens.length - 1; i++) {
-          const phrase = `${tokens[i]} ${tokens[i + 1]}`;
-          if (MULTILINGUAL_NUMBERS[phrase] !== undefined) {
-            const val = MULTILINGUAL_NUMBERS[phrase];
-            if (val >= 1 && val <= 60) return val;
-          }
-        }
-      }
-
-      return null;
-    }
-
     const DIGIT_WORDS = {
       'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4',
       'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9',
       'ek': '1', 'do': '2', 'teen': '3', 'chaar': '4', 'char': '4',
       'paanch': '5', 'panch': '5', 'chhah': '6', 'che': '6', 'saat': '7',
-      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9', 'no': '9'
+      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9', 'nav': '9'
     };
 
     const WORD_TO_NUM = {
@@ -2194,7 +2213,47 @@
         .replace(/^(?:can you\s+)?(?:please\s+)?(?:open|show|locate|find|search|search for|go to|focus|zoom to|where is|tell me about|dekho|dikhao|kaha hai)\s+/i, '')
         .trim();
 
-      // 1. Natural Language Filter combo: "Show faulty lights in Ward 12", "Show active lights in Ward 5"
+      // 1. WARD QUERY IN ENGLISH, HINDI, OR ASSAMESE - ABSOLUTE HIGHEST PRIORITY
+      // Examples: "Ward 1", "Ward No 1", "Ward No. 1", "Ward 11", "वार्ड 1", "वार्ड 11", "ৱাৰ্ড ১", "ৱাৰ্ড ১১", "Ward 60", "वार्ड साठ", "ward egaro"
+      const detectedWard = parseWardQuery(query) || parseWardQuery(lower) || parseWardQuery(stripped) || parseWardQuery(raw);
+      if (detectedWard !== null || (wardsByNumber.has(stripped) && !stripped.includes(' '))) {
+        const wardNum = detectedWard !== null ? detectedWard : (wardsByNumber.get(stripped)?.ward || stripped);
+        const wardKey = String(wardNum);
+        const wData = wardsByNumber.get(wardKey) || wardsByNumber.get('ward ' + wardKey) || { ward: wardKey, count: 0 };
+
+        const isAssamese = /[\u0980-\u09FF]|ৱাৰ্ড|নম্বৰ|নং|এঘাৰ|বাৰ|তেৰ|চৈধ্য|পোন্ধৰ|ষোল্ল|সোতৰ|ওঠৰ|বিশ|বাছনি/i.test(query);
+        const isHindi = /[\u0900-\u097F]|वार्ड|नंबर|नम्बर|ग्यारह|बारह|तेरह|चौदह|पंद्रह|सोलह|सत्रह|अठारह|बीस|चुना|दिखाओ/i.test(query);
+
+        let title = 'Ward ' + wardKey;
+        let speech = 'Ward ' + wardKey + ' selected. ' + (wData.count ? wData.count.toLocaleString() + ' lights found.' : '');
+        let answer = '📍 <strong>Ward ' + wardKey + '</strong> selected (<strong>' + (wData.count || 0).toLocaleString() + '</strong> lights in Guwahati).';
+
+        if (isAssamese) {
+          title = 'ৱাৰ্ড ' + wardKey;
+          speech = 'ৱাৰ্ড ' + wardKey + ' বাছনি কৰা হৈছে। ' + (wData.count ? wData.count.toLocaleString() + ' টা লাইট পোৱা গৈছে।' : '');
+          answer = '📍 <strong>ৱাৰ্ড ' + wardKey + '</strong> বাছনি কৰা হৈছে (<strong>' + (wData.count || 0).toLocaleString() + '</strong> টা লাইট)।';
+        } else if (isHindi) {
+          title = 'वार्ड ' + wardKey;
+          speech = 'वार्ड ' + wardKey + ' चुना गया। ' + (wData.count ? wData.count.toLocaleString() + ' लाइटें मिलीं।' : '');
+          answer = '📍 <strong>वार्ड ' + wardKey + '</strong> चुना गया (<strong>' + (wData.count || 0).toLocaleString() + '</strong> लाइटें)।';
+        }
+
+        return {
+          type: 'ward',
+          rawQuery: query,
+          score: 125,
+          title: title,
+          ward: wardKey,
+          count: wData.count || 0,
+          speech: speech.trim(),
+          answer: answer,
+          action: 'filter_ward'
+        };
+      }
+
+      const isWardIntent = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*\d+/i.test(lower) || parseWardQuery(lower) !== null;
+
+      // 2. Natural Language Filter combo: "Show faulty lights in Ward 12", "Show active lights in Ward 5"
       const comboMatch = lower.match(/(?:show\s+)?(faulty|not working|broken|off|active|working|on|kharab|bandh)\s+lights?\s+(?:in|under|at|me|mein|ke)\s+ward\s*(\d+|[a-z]+)/i);
       if (comboMatch) {
         const stWord = comboMatch[1].toLowerCase();
@@ -2214,7 +2273,7 @@
         };
       }
 
-      // 2. Light Search: "Light LT 24561", "Show Light ID 45891", "Open Light LT1234", "Light 24561"
+      // 3. Light Search: "Light LT 24561", "Show Light ID 45891", "Open Light LT1234", "Light 24561"
       const lightMatch = lower.match(/(?:light\s*(?:id|no\.?|number)?\s*|lt\s*[-–—:]?\s*)(\d+)/i);
       if (lightMatch) {
         const key = lightMatch[1];
@@ -2233,7 +2292,7 @@
         }
       }
 
-      // 3. Total lights or panels query
+      // 4. Total lights or panels query
       if (/^(?:what is the\s+)?(?:total|all)\s*(?:lights?|assets?|panels?|battiyan|batti)\b/i.test(lower)
         || /^how many\s+(?:total\s+)?(?:lights?|panels?)\s*(?:are\s+there\s*)?(?:in\s+total|overall|altogether|in\s+guwahati)?$/i.test(lower)
         || /^(?:total|all|kul|sab)\s*(?:lights?|battiyan)?$/i.test(lower)
@@ -2249,7 +2308,7 @@
         };
       }
 
-      // 4. Standalone Faulty / Not working lights query
+      // 5. Standalone Faulty / Not working lights query
       if (/\b(?:faulty lights?|not working|kharab light|bandh batti|bandh light|dead lights?|damaged lights?)\b/i.test(lower)) {
         return {
           type: 'filter_combo',
@@ -2264,16 +2323,18 @@
         };
       }
 
-      // 5. Panel query: "Panel 80", "Panel 8 0", "Panel P101", "Open Panel 45", "45 number panel", "P45", "215"
+      // 6. Panel query: "Panel 80", "Panel 8 0", "Panel P101", "Open Panel 45", "45 number panel", "P45", "215"
       const parsedNum = parseNumberInText(lower);
-      const isPanelIntent = /\b(?:panel|ccms)\b/i.test(lower)
+      const isPanelIntent = !isWardIntent && (
+        /\b(?:panel|ccms)\b/i.test(lower)
         || /\bp\s*[-–—:]?\s*\d+/i.test(lower)
         || /^\s*p\d+\s*$/i.test(stripped)
-        || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|phase|light)\b/i.test(lower))
+        || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|phase|light|road)\b/i.test(lower))
         || (parsedNum !== null && panelByNumMap.has(parsedNum))
-        || panelByNumMap.has(parseInt(stripped.replace(/\s+/g, ''), 10));
+        || panelByNumMap.has(parseInt(stripped.replace(/\s+/g, ''), 10))
+      );
 
-      if (isPanelIntent || panelsByName.has(stripped)) {
+      if (isPanelIntent || (!isWardIntent && panelsByName.has(stripped))) {
         const num = parsedNum;
         const pKey = num !== null ? 'p' + num : stripped;
         const match = (num !== null && panelByNumMap.has(num)) ? panelByNumMap.get(num)
@@ -2303,45 +2364,6 @@
         }
       }
 
-      // 6. Ward query in English, Hindi, or Assamese:
-      // Examples: "Ward 11", "Ward No 11", "Ward number 11", "वार्ड 11", "वार्ड ११", "वार्ड नंबर 11", "वार्ड नम्बर ११", "वार्ड नं 11", "वार्ड ग्यारह", "ৱাৰ্ড 11", "ৱাৰ্ড ১১", "ৱাৰ্ড নং 11", "ward egaro", "ward gyarah"
-      const detectedWard = parseWardQuery(query) || parseWardQuery(lower) || parseWardQuery(rawSpoken);
-      if (detectedWard !== null || wardsByNumber.has(stripped)) {
-        const wardNum = detectedWard !== null ? detectedWard : (wardsByNumber.get(stripped)?.ward || stripped);
-        const wardKey = String(wardNum);
-        const wData = wardsByNumber.get(wardKey) || wardsByNumber.get('ward ' + wardKey) || { ward: wardKey, count: 0 };
-
-        // Language detection for voice and card response
-        const isAssamese = /[\u0980-\u09FF]|ৱাৰ্ড|নম্বৰ|নং|এঘাৰ|বাৰ|তেৰ|চৈধ্য|পোন্ধৰ|ষোল্ল|সোতৰ|ওঠৰ|বিশ|বাছনি/i.test(query);
-        const isHindi = /[\u0900-\u097F]|वार्ड|नंबर|नम्बर|ग्यारह|बारह|तेरह|चौदह|पंद्रह|सोलह|सत्रह|अठारह|बीस|चुना|दिखाओ/i.test(query);
-
-        let title = 'Ward ' + wardKey;
-        let speech = 'Ward ' + wardKey + ' selected. ' + wData.count + ' lights found.';
-        let answer = '📍 <strong>Ward ' + wardKey + '</strong> selected (<strong>' + wData.count.toLocaleString() + '</strong> lights in Guwahati).';
-
-        if (isAssamese) {
-          title = 'ৱাৰ্ড ' + wardKey;
-          speech = 'ৱাৰ্ড ' + wardKey + ' বাছনি কৰা হৈছে। ' + wData.count + ' টা লাইট পোৱা গৈছে।';
-          answer = '📍 <strong>ৱাৰ্ড ' + wardKey + '</strong> বাছনি কৰা হৈছে (<strong>' + wData.count.toLocaleString() + '</strong> টা লাইট)।';
-        } else if (isHindi) {
-          title = 'वार्ड ' + wardKey;
-          speech = 'वार्ड ' + wardKey + ' चुना गया। ' + wData.count + ' लाइटें मिलीं।';
-          answer = '📍 <strong>वार्ड ' + wardKey + '</strong> चुना गया (<strong>' + wData.count.toLocaleString() + '</strong> लाइटें)।';
-        }
-
-        return {
-          type: 'ward',
-          rawQuery: query,
-          score: 110,
-          title: title,
-          ward: wardKey,
-          count: wData.count,
-          speech: speech,
-          answer: answer,
-          action: 'filter_ward'
-        };
-      }
-
       // 7. Phase query: "R Phase", "Red Phase", "Phase 1", "Y Phase", "Show Red Phase"
       for (const [alias, canonicalPhase] of phasesByName.entries()) {
         let isPhaseMatch = false;
@@ -2367,7 +2389,7 @@
       }
 
       // 8. Exact / Substring Road Search
-      if (roadsByName.has(stripped) || roadsByName.has(lower)) {
+      if (!isWardIntent && (roadsByName.has(stripped) || roadsByName.has(lower))) {
         const roadRec = roadsByName.get(stripped) || roadsByName.get(lower);
         return {
           type: 'road',
@@ -2391,7 +2413,7 @@
         .replace(/[?.!]+$/, '')
         .trim();
 
-      if (cleaned.length >= 3) {
+      if (!isWardIntent && cleaned.length >= 3) {
         // Road exact substring match
         const exactRoad = searchCatalog.roads.find(r => {
           const rLower = r.label.toLowerCase();
@@ -2413,7 +2435,7 @@
         }
 
         // Token matching across roads
-        const tokens = cleaned.split(/[, ]+/).filter(t => t.length > 2 && !['near', 'path', 'road', 'main', 'lane'].includes(t));
+        const tokens = cleaned.split(/[, ]+/).filter(t => t.length > 2 && !['near', 'path', 'road', 'main', 'lane', 'ward', 'waad', 'word', 'वार्ड', 'ৱাৰ্ড'].includes(t));
         if (tokens.length >= 1) {
           const tokenRoad = searchCatalog.roads.find(r => {
             const rLower = r.label.toLowerCase();
@@ -3332,11 +3354,15 @@
       const rawInput = (byId('searchInput').value || '').toLowerCase().trim();
       let query = rawInput;
       if (rawInput) {
-        const cleaned = rawInput
-          .replace(/^.*?(?:how many lights? (?:are )?(?:there )?(?:connected )?(?:at|in|on|near)?|how lights? (?:are )?(?:there )?(?:connected )?(?:at|in|on|near)?|lights? (?:are )?(?:at|in|on|near)|is there any light (?:at|in|on|near)?|show me(?: lights? (?:at|in|on|near)?)?|find(?: lights? (?:at|in|on|near)?)?|search(?: for)?|where is|tell me about)\s+/i, '')
-          .replace(/[?.!]+$/, '')
-          .trim();
-        query = cleaned || rawInput;
+        if (parseWardQuery(rawInput) !== null) {
+          query = '';
+        } else {
+          const cleaned = rawInput
+            .replace(/^.*?(?:how many lights? (?:are )?(?:there )?(?:connected )?(?:at|in|on|near)?|how lights? (?:are )?(?:there )?(?:connected )?(?:at|in|on|near)?|lights? (?:are )?(?:at|in|on|near)|is there any light (?:at|in|on|near)?|show me(?: lights? (?:at|in|on|near)?)?|find(?: lights? (?:at|in|on|near)?)?|search(?: for)?|where is|tell me about)\s+/i, '')
+            .replace(/[?.!]+$/, '')
+            .trim();
+          query = cleaned || rawInput;
+        }
       }
       const queryTokens = query ? query.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 1 && !['near', 'the', 'at', 'in', 'on'].includes(t)) : [];
       const status = byId('statusSelect').value;
