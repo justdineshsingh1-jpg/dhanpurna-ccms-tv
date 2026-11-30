@@ -2259,13 +2259,24 @@
       'chhah': 6, 'che': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'ath': 8, 'nau': 9, 'no': 9,
       'das': 10, 'dus': 10, 'gyarah': 11, 'barah': 12, 'terah': 13, 'chaudah': 14,
       'pandrah': 15, 'solah': 16, 'satrah': 17, 'atharah': 18, 'unnis': 19,
-      'bees': 20, 'ikis': 21, 'baees': 22, 'teis': 23, 'chaubis': 24, 'pachees': 25, 'pachis': 25,
-      'chhabis': 26, 'sattais': 27, 'athais': 28, 'untees': 29, 'tees': 30,
-      'iktees': 31, 'battees': 32, 'tentees': 33, 'chautees': 34, 'paintees': 35,
+      'bees': 20, 'ikis': 21, 'ikkees': 21, 'baees': 22, 'bais': 22, 'teis': 23, 'chaubis': 24,
+      'pachees': 25, 'pachis': 25, 'chhabis': 26, 'sattais': 27, 'athais': 28, 'untees': 29,
+      'tees': 30, 'iktees': 31, 'battees': 32, 'tentees': 33, 'chautees': 34, 'paintees': 35,
       'chhattees': 36, 'saintees': 37, 'adhtees': 38, 'untalees': 39, 'chalis': 40,
       'iktalees': 41, 'bayalees': 42, 'tentalis': 43, 'chawallis': 44, 'chavalis': 44,
       'paintalis': 45, 'chhiyalees': 46, 'saintalees': 47, 'adtalees': 48, 'unchaas': 49,
-      'pachas': 50, 'sau': 100
+      'pachas': 50, 'ikyawan': 51, 'bawan': 52, 'tirpan': 53, 'chawwan': 54, 'pachpan': 55,
+      'chhappan': 56, 'sattawan': 57, 'atthawan': 58, 'unsath': 59, 'saath': 60,
+      'iksath': 61, 'baasath': 62, 'tirsath': 63, 'chausath': 64, 'painsath': 65,
+      'chhiyasath': 66, 'sadsath': 67, 'ardsath': 68, 'unhattar': 69, 'sattar': 70,
+      'ikhattar': 71, 'bahattar': 72, 'tihattar': 73, 'chauhattar': 74, 'pachhattar': 75,
+      'chhiyahattar': 76, 'sathattar': 77, 'athattar': 78, 'unyasi': 79, 'unasi': 79,
+      'assi': 80, 'ikyasi': 81, 'ikiyasi': 81, 'bayasi': 82, 'byasi': 82, 'tirasi': 83,
+      'chaurasi': 84, 'pachasi': 85, 'chhiyasi': 86, 'satasi': 87, 'athasi': 88,
+      'nawasi': 89, 'navasi': 89, 'nabbe': 90, 'ikyanve': 91, 'banve': 92,
+      'tiranve': 93, 'chauranve': 94, 'pachananve': 95, 'chhiyanve': 96,
+      'santanve': 97, 'anthanve': 98, 'ninyanve': 99,
+      'sau': 100, 'so': 100
     };
 
     const ENGLISH_NUMBER_WORDS = {
@@ -2282,15 +2293,30 @@
       'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9',
       'ek': '1', 'do': '2', 'teen': '3', 'chaar': '4', 'char': '4',
       'paanch': '5', 'panch': '5', 'chhah': '6', 'che': '6', 'saat': '7',
-      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9'
+      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9', 'no': '9'
     };
 
     function parseNumberInText(text) {
       if (!text) return null;
-      const directMatch = text.match(/\b\d+\b/);
-      if (directMatch) return parseInt(directMatch[0], 10);
-      const words = text.toLowerCase().split(/[\s-]+/);
-      
+      const s = text.toLowerCase().trim();
+
+      // 1. Direct regex for panel-specific numbers e.g. "panel 80", "p-80", "p80", "panel 8 0", "panel 8 1"
+      const panelMatch = s.match(/(?:panel|ccms|p)\s*[-–—:]?\s*(\d+(?:\s+\d+)*)\b/i)
+        || s.match(/\b(\d+(?:\s+\d+)*)\s*(?:number|no\.?|num)?\s*(?:panel|ccms)\b/i);
+      if (panelMatch) {
+        const digits = panelMatch[1].replace(/\s+/g, '');
+        return parseInt(digits, 10);
+      }
+
+      // 2. Direct sequence of digits anywhere in string with possible spaces e.g. "80", "8 0", "1 0 1", "2 1 5"
+      const digitSeqMatch = s.match(/\b\d+(?:\s+\d+)*\b/);
+      if (digitSeqMatch) {
+        const digits = digitSeqMatch[0].replace(/\s+/g, '');
+        return parseInt(digits, 10);
+      }
+
+      // 3. Spoken single digit word sequences (e.g. "eight zero" -> 80, "one zero one" -> 101, "chaar paanch" -> 45)
+      const words = s.split(/[\s-]+/);
       const digitIndices = [];
       words.forEach((w, i) => {
         if (DIGIT_WORDS[w] !== undefined) digitIndices.push(i);
@@ -2306,21 +2332,49 @@
         }
       }
 
-      for (const w of words) {
-        if (HINDI_NUMBER_WORDS[w] !== undefined) return HINDI_NUMBER_WORDS[w];
-      }
-
-      let current = 0;
-      let found = false;
-      for (const w of words) {
-        if (ENGLISH_NUMBER_WORDS[w] !== undefined) {
-          found = true;
-          const n = ENGLISH_NUMBER_WORDS[w];
-          if (n === 100) current = (current || 1) * 100;
-          else current += n;
+      // 4. Hindi compound numbers e.g. "ek sau ek" -> 101, "do sau pandrah" -> 215, "assi" -> 80
+      let hindiTotal = 0;
+      let hasHindi = false;
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (w === 'sau' || w === 'so') {
+          hasHindi = true;
+          hindiTotal = (hindiTotal || 1) * 100;
+        } else if (HINDI_NUMBER_WORDS[w] !== undefined) {
+          hasHindi = true;
+          const val = HINDI_NUMBER_WORDS[w];
+          if (i + 1 < words.length && (words[i + 1] === 'sau' || words[i + 1] === 'so')) {
+            hindiTotal = val * 100;
+            i++;
+          } else {
+            hindiTotal += val;
+          }
         }
       }
-      return found ? current : null;
+      if (hasHindi && hindiTotal > 0) return hindiTotal;
+
+      // 5. English compound numbers e.g. "eighty", "eighty one", "one hundred one", "two hundred fifteen"
+      let engTotal = 0;
+      let hasEng = false;
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (w === 'hundred') {
+          hasEng = true;
+          engTotal = (engTotal || 1) * 100;
+        } else if (ENGLISH_NUMBER_WORDS[w] !== undefined) {
+          hasEng = true;
+          const val = ENGLISH_NUMBER_WORDS[w];
+          if (i + 1 < words.length && words[i + 1] === 'hundred') {
+            engTotal = val * 100;
+            i++;
+          } else {
+            engTotal += val;
+          }
+        }
+      }
+      if (hasEng && engTotal > 0) return engTotal;
+
+      return null;
     }
 
     const PHONETIC_MAP = [
@@ -2611,7 +2665,19 @@
         const text = (cand || '').trim();
         if (!text) continue;
         const res = processVoiceQueryCandidate(text);
-        if (!best || res.score > best.score) best = res;
+        if (!res) continue;
+
+        if (!best) {
+          best = res;
+        } else if (res.score > best.score) {
+          best = res;
+        } else if (res.score === best.score) {
+          if (res.type === 'panel' && best.type === 'panel') {
+            if ((res.panelNum || 0) > (best.panelNum || 0)) best = res;
+          } else if ((res.title || '').length > (best.title || '').length) {
+            best = res;
+          }
+        }
       }
       return best;
     }
@@ -2647,7 +2713,7 @@
         };
       }
 
-      // 3. Panel Commands ("Panel 5", "Open Panel 10", "45 number panel", "P5", "number 5")
+      // 3. Panel Commands ("Panel 80", "Panel 8 0", "Panel 5", "Open Panel 10", "45 number panel", "P5", "number 5")
       const isPanelIntent = /\b(?:panel|ccms)\b/i.test(lower)
         || /\bp\s*[-–—:]?\s*\d+/i.test(lower)
         || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|road)\b/i.test(lower));
@@ -2661,10 +2727,13 @@
             return (pNumMatch && parseInt(pNumMatch[1], 10) === num) || p.label.toLowerCase().includes(pTarget);
           });
           if (matchedPanel) {
+            const pNumMatch = matchedPanel.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+            const matchedNum = pNumMatch ? parseInt(pNumMatch[1], 10) : num;
             return {
               type: 'panel',
-              score: 100,
+              score: 100 + (matchedNum >= 100 ? 5 : matchedNum >= 10 ? 3 : 1),
               panel: matchedPanel,
+              panelNum: matchedNum,
               title: matchedPanel.label,
               speech: `Panel ${matchedPanel.label} found. ${matchedPanel.count} lights connected.`,
               answer: `Panel <strong>${matchedPanel.label}</strong> found in ${matchedPanel.city} with <strong>${matchedPanel.count}</strong> connected points.`

@@ -699,6 +699,7 @@
     let currentRoadEntries = [];
     let searchCatalog = { cities: [], panels: [], roads: [] };
     let panelsByName = new Map();
+    let panelByNumMap = new Map();
     let roadsByName = new Map();
     let lightsById = new Map();
     let wardsByNumber = new Map();
@@ -1222,6 +1223,7 @@
 
       // Build Indexed Lookup Tables for Ultra-Fast (<500ms) Voice & Text Searches across 50,000+ items
       panelsByName = new Map();
+      panelByNumMap = new Map();
       roadsByName = new Map();
       lightsById = new Map();
       wardsByNumber = new Map();
@@ -1233,11 +1235,13 @@
         if (p.key) panelsByName.set(p.key.toLowerCase().trim(), p);
         const m = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
         if (m) {
-          const num = m[1];
+          const num = parseInt(m[1], 10);
+          panelByNumMap.set(num, p);
           panelsByName.set('p' + num, p);
           panelsByName.set('panel ' + num, p);
           panelsByName.set('panel-' + num, p);
           panelsByName.set('panel' + num, p);
+          panelsByName.set(String(num), p);
           panelsByName.set(num, p);
           panelsByName.set('ccms panel ' + num, p);
           panelsByName.set('panel p' + num, p);
@@ -1612,12 +1616,12 @@
 
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
-          // If input specifically specifies a panel number e.g. "Panel 215", "Panel-215", "P215", "215"
-          const panelNumMatch = val.trim().match(/^(?:panel|p)?\s*[-–—:]?\s*(\d+)$/i);
-          if (panelNumMatch && val.trim().length >= 2) {
-            const num = parseInt(panelNumMatch[1], 10);
+          // If input specifically specifies a panel number e.g. "Panel 215", "Panel-215", "P215", "215", "Panel 8 0"
+          const panelNumMatch = val.trim().match(/^(?:panel|p)?\s*[-–—:]?\s*(\d+(?:\s+\d+)*)$/i);
+          if (panelNumMatch && val.trim().length >= 1) {
+            const num = parseInt(panelNumMatch[1].replace(/\s+/g, ''), 10);
             const pKey = 'p' + num;
-            const match = panelsByName.get(pKey) || panelsByName.get('panel ' + num) || searchCatalog.panels.find(p => {
+            const match = panelByNumMap.get(num) || panelsByName.get(pKey) || panelsByName.get('panel ' + num) || searchCatalog.panels.find(p => {
               const m = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
               return m && parseInt(m[1], 10) === num;
             });
@@ -1900,13 +1904,24 @@
       'chhah': 6, 'che': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'ath': 8, 'nau': 9, 'no': 9,
       'das': 10, 'dus': 10, 'gyarah': 11, 'barah': 12, 'terah': 13, 'chaudah': 14,
       'pandrah': 15, 'solah': 16, 'satrah': 17, 'atharah': 18, 'unnis': 19,
-      'bees': 20, 'ikis': 21, 'baees': 22, 'teis': 23, 'chaubis': 24, 'pachees': 25, 'pachis': 25,
-      'chhabis': 26, 'sattais': 27, 'athais': 28, 'untees': 29, 'tees': 30,
-      'iktees': 31, 'battees': 32, 'tentees': 33, 'chautees': 34, 'paintees': 35,
+      'bees': 20, 'ikis': 21, 'ikkees': 21, 'baees': 22, 'bais': 22, 'teis': 23, 'chaubis': 24,
+      'pachees': 25, 'pachis': 25, 'chhabis': 26, 'sattais': 27, 'athais': 28, 'untees': 29,
+      'tees': 30, 'iktees': 31, 'battees': 32, 'tentees': 33, 'chautees': 34, 'paintees': 35,
       'chhattees': 36, 'saintees': 37, 'adhtees': 38, 'untalees': 39, 'chalis': 40,
       'iktalees': 41, 'bayalees': 42, 'tentalis': 43, 'chawallis': 44, 'chavalis': 44,
       'paintalis': 45, 'chhiyalees': 46, 'saintalees': 47, 'adtalees': 48, 'unchaas': 49,
-      'pachas': 50, 'sau': 100
+      'pachas': 50, 'ikyawan': 51, 'bawan': 52, 'tirpan': 53, 'chawwan': 54, 'pachpan': 55,
+      'chhappan': 56, 'sattawan': 57, 'atthawan': 58, 'unsath': 59, 'saath': 60,
+      'iksath': 61, 'baasath': 62, 'tirsath': 63, 'chausath': 64, 'painsath': 65,
+      'chhiyasath': 66, 'sadsath': 67, 'ardsath': 68, 'unhattar': 69, 'sattar': 70,
+      'ikhattar': 71, 'bahattar': 72, 'tihattar': 73, 'chauhattar': 74, 'pachhattar': 75,
+      'chhiyahattar': 76, 'sathattar': 77, 'athattar': 78, 'unyasi': 79, 'unasi': 79,
+      'assi': 80, 'ikyasi': 81, 'ikiyasi': 81, 'bayasi': 82, 'byasi': 82, 'tirasi': 83,
+      'chaurasi': 84, 'pachasi': 85, 'chhiyasi': 86, 'satasi': 87, 'athasi': 88,
+      'nawasi': 89, 'navasi': 89, 'nabbe': 90, 'ikyanve': 91, 'banve': 92,
+      'tiranve': 93, 'chauranve': 94, 'pachananve': 95, 'chhiyanve': 96,
+      'santanve': 97, 'anthanve': 98, 'ninyanve': 99,
+      'sau': 100, 'so': 100
     };
 
     const DIGIT_WORDS = {
@@ -1914,7 +1929,7 @@
       'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9',
       'ek': '1', 'do': '2', 'teen': '3', 'chaar': '4', 'char': '4',
       'paanch': '5', 'panch': '5', 'chhah': '6', 'che': '6', 'saat': '7',
-      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9'
+      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9', 'no': '9'
     };
 
     const WORD_TO_NUM = {
@@ -1928,11 +1943,25 @@
 
     function parseNumberInText(text) {
       if (!text) return null;
-      const directMatch = text.match(/\b\d+\b/);
-      if (directMatch) return parseInt(directMatch[0], 10);
-      const words = text.toLowerCase().split(/[\s-]+/);
-      
-      // Support spoken single digit sequences (e.g. "four five" -> 45, "chaar paanch" -> 45)
+      const s = text.toLowerCase().trim();
+
+      // 1. Direct regex for panel-specific numbers e.g. "panel 80", "p-80", "p80", "panel 8 0", "panel 8 1"
+      const panelMatch = s.match(/(?:panel|ccms|p)\s*[-–—:]?\s*(\d+(?:\s+\d+)*)\b/i)
+        || s.match(/\b(\d+(?:\s+\d+)*)\s*(?:number|no\.?|num)?\s*(?:panel|ccms)\b/i);
+      if (panelMatch) {
+        const digits = panelMatch[1].replace(/\s+/g, '');
+        return parseInt(digits, 10);
+      }
+
+      // 2. Direct sequence of digits anywhere in string with possible spaces e.g. "80", "8 0", "1 0 1", "2 1 5"
+      const digitSeqMatch = s.match(/\b\d+(?:\s+\d+)*\b/);
+      if (digitSeqMatch) {
+        const digits = digitSeqMatch[0].replace(/\s+/g, '');
+        return parseInt(digits, 10);
+      }
+
+      // 3. Spoken single digit word sequences (e.g. "eight zero" -> 80, "one zero one" -> 101, "chaar paanch" -> 45)
+      const words = s.split(/[\s-]+/);
       const digitIndices = [];
       words.forEach((w, i) => {
         if (DIGIT_WORDS[w] !== undefined) digitIndices.push(i);
@@ -1948,22 +1977,49 @@
         }
       }
 
-      // Check Hindi number words
-      for (const w of words) {
-        if (HINDI_NUMBER_WORDS[w] !== undefined) return HINDI_NUMBER_WORDS[w];
-      }
-
-      let current = 0;
-      let found = false;
-      for (const w of words) {
-        if (WORD_TO_NUM[w] !== undefined) {
-          found = true;
-          const n = WORD_TO_NUM[w];
-          if (n === 100) current = (current || 1) * 100;
-          else current += n;
+      // 4. Hindi compound numbers e.g. "ek sau ek" -> 101, "do sau pandrah" -> 215, "assi" -> 80
+      let hindiTotal = 0;
+      let hasHindi = false;
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (w === 'sau' || w === 'so') {
+          hasHindi = true;
+          hindiTotal = (hindiTotal || 1) * 100;
+        } else if (HINDI_NUMBER_WORDS[w] !== undefined) {
+          hasHindi = true;
+          const val = HINDI_NUMBER_WORDS[w];
+          if (i + 1 < words.length && (words[i + 1] === 'sau' || words[i + 1] === 'so')) {
+            hindiTotal = val * 100;
+            i++;
+          } else {
+            hindiTotal += val;
+          }
         }
       }
-      return found ? current : null;
+      if (hasHindi && hindiTotal > 0) return hindiTotal;
+
+      // 5. English compound numbers e.g. "eighty", "eighty one", "one hundred one", "two hundred fifteen"
+      let engTotal = 0;
+      let hasEng = false;
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (w === 'hundred') {
+          hasEng = true;
+          engTotal = (engTotal || 1) * 100;
+        } else if (WORD_TO_NUM[w] !== undefined) {
+          hasEng = true;
+          const val = WORD_TO_NUM[w];
+          if (i + 1 < words.length && words[i + 1] === 'hundred') {
+            engTotal = val * 100;
+            i++;
+          } else {
+            engTotal += val;
+          }
+        }
+      }
+      if (hasEng && engTotal > 0) return engTotal;
+
+      return null;
     }
 
     // Levenshtein & token similarity for robust fuzzy recognition
@@ -2026,8 +2082,8 @@
 
       // 2. Light Search: "Light LT 24561", "Show Light ID 45891", "Open Light LT1234", "Light 24561"
       const lightMatch = lower.match(/(?:light\s*(?:id|no\.?|number)?\s*|lt\s*[-–—:]?\s*)(\d+)/i);
-      if (lightMatch || lightsById.has(stripped)) {
-        const key = lightMatch ? lightMatch[1] : stripped;
+      if (lightMatch) {
+        const key = lightMatch[1];
         const lightRec = lightsById.get(key) || lightsById.get('lt' + key) || lightsById.get(stripped);
         if (lightRec) {
           return {
@@ -2074,31 +2130,37 @@
         };
       }
 
-      // 5. Panel query: "Panel P101", "Open Panel 45", "45 number panel", "P45", "number 45"
+      // 5. Panel query: "Panel 80", "Panel 8 0", "Panel P101", "Open Panel 45", "45 number panel", "P45", "215"
+      const parsedNum = parseNumberInText(lower);
       const isPanelIntent = /\b(?:panel|ccms)\b/i.test(lower)
         || /\bp\s*[-–—:]?\s*\d+/i.test(lower)
         || /^\s*p\d+\s*$/i.test(stripped)
-        || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|phase|light)\b/i.test(lower));
+        || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|phase|light)\b/i.test(lower))
+        || (parsedNum !== null && panelByNumMap.has(parsedNum))
+        || panelByNumMap.has(parseInt(stripped.replace(/\s+/g, ''), 10));
 
       if (isPanelIntent || panelsByName.has(stripped)) {
-        const num = parseNumberInText(lower);
+        const num = parsedNum;
         const pKey = num !== null ? 'p' + num : stripped;
-        const match = panelsByName.get(pKey) || panelsByName.get(stripped) || (num !== null ? searchCatalog.panels.find(p => {
-          const pNumMatch = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
-          return pNumMatch && parseInt(pNumMatch[1], 10) === num;
-        }) : null);
+        const match = (num !== null && panelByNumMap.has(num)) ? panelByNumMap.get(num)
+          : (panelsByName.get(pKey) || panelsByName.get(stripped) || (num !== null ? searchCatalog.panels.find(p => {
+            const pNumMatch = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+            return pNumMatch && parseInt(pNumMatch[1], 10) === num;
+          }) : null));
 
         if (match) {
+          const pNumMatch = match.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+          const matchedNum = pNumMatch ? parseInt(pNumMatch[1], 10) : (num !== null ? num : 0);
           const lights = lightCountsByPanel.get(match.key) || match.count || 0;
           const loc = match.lane ? ' at ' + match.lane : '';
           return {
             type: 'panel',
             rawQuery: query,
-            score: 100,
+            score: 100 + (matchedNum >= 100 ? 5 : matchedNum >= 10 ? 3 : 1),
             title: match.label,
             panelKey: match.key,
             panelLabel: match.label,
-            panelNum: num,
+            panelNum: matchedNum,
             lights: lights,
             speech: match.label + ' found. ' + lights + ' lights connected.',
             answer: '⚡ <strong>' + match.label + '</strong> found. <strong>' + lights + '</strong> lights connected' + loc + '.',
@@ -2321,8 +2383,21 @@
         const text = (cand || '').trim();
         if (!text) continue;
         const res = processVoiceQuery(text);
-        if (!best || res.score > best.score) {
+        if (!res) continue;
+
+        if (!best) {
           best = res;
+        } else if (res.score > best.score) {
+          best = res;
+        } else if (res.score === best.score) {
+          // If both candidates matched a panel, prefer the more specific/higher panel number (e.g. Panel 80 vs 8, 101 vs 1)
+          if (res.type === 'panel' && best.type === 'panel') {
+            if ((res.panelNum || 0) > (best.panelNum || 0)) {
+              best = res;
+            }
+          } else if ((res.title || '').length > (best.title || '').length) {
+            best = res;
+          }
         }
       }
       return best || processVoiceQuery(candidates[0]);
@@ -2517,7 +2592,7 @@
 
         // Execute map action
         if (result.action === 'activate_panel') {
-          byId('searchInput').value = 'Panel ' + (result.panelNum || '');
+          byId('searchInput').value = result.panelLabel || ('Panel ' + (result.panelNum || ''));
           byId('clearSearch').style.display = 'block';
           activatePanelCircuit(result.panelKey, true);
         } else if (result.action === 'locate_light') {
@@ -3185,8 +3260,8 @@
       circuitLayer.clearLayers();
       if (activePanelKey) {
         const activeCircuitRecords = [];
-        for (let i = 0; i < filteredList.length; i++) {
-          const r = filteredList[i];
+        for (let i = 0; i < allRecords.length; i++) {
+          const r = allRecords[i];
           if (r.panelKey === activePanelKey) activeCircuitRecords.push(r);
         }
         if (activeCircuitRecords.length > 1) drawByeLaneCircuit(activeCircuitRecords);
