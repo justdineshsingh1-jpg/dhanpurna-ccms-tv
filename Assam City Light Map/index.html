@@ -578,24 +578,42 @@
     }
     .dropdown-empty { padding: 12px; font-size: 12.5px; color: #64748b; text-align: center; }
 
-    /* City Navigator Chips */
+    /* City Navigator Chips - Single Line with Horizontal Scroll */
     .city-chips-wrap {
       display: flex;
       flex-direction: column;
       gap: 6px;
+      position: relative;
     }
     .city-chips {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 6px;
-      max-height: 220px;
-      overflow-y: auto;
-      padding: 4px 1px 6px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px 2px 8px;
       scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+    .city-chips::-webkit-scrollbar {
+      height: 5px;
+    }
+    .city-chips::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .city-chips::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .city-chips::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
     }
     .city-chip {
       flex: 0 0 auto;
-      padding: 5px 10px;
+      padding: 6px 12px;
       border: 1px solid var(--line);
       background: var(--paper);
       border-radius: 20px;
@@ -608,6 +626,7 @@
       gap: 5px;
       transition: all .15s ease;
       white-space: nowrap;
+      user-select: none;
     }
     .city-chip:hover {
       background: #f1f5f9;
@@ -1359,7 +1378,7 @@
     ];
     const DB_NAME = 'AssamStreetLightDB_MultiCity';
     const DB_STORE = 'datasets';
-    const DB_KEY = 'assam_cities_v4';
+    const DB_KEY = 'assam_cities_v5';
 
     // Canonical totals across the 11 surveyed municipalities
     const CANONICAL_TOTAL_LIGHTS = 9512;
@@ -1367,7 +1386,7 @@
     const CANONICAL_TOTAL_FAULTS = 364;
 
     const ASSAM_CENTER = [26.4, 93.1];
-    const MAX_VIEWPORT_SVG_MARKERS = 2000;
+    const MAX_VIEWPORT_SVG_MARKERS = 3000;
 
     let allRecords = [];
     let filteredList = [];
@@ -2771,7 +2790,8 @@
       });
 
       // City Chips Selection
-      byId('cityChips').addEventListener('click', e => {
+      const chipsEl = byId('cityChips');
+      chipsEl.addEventListener('click', e => {
         const btn = e.target.closest('[data-city]');
         if (!btn) return;
         byId('citySelect').value = btn.dataset.city;
@@ -2782,6 +2802,22 @@
         if (window.innerWidth <= 768 && !document.body.classList.contains('dashboard-hidden')) {
           toggleDashboardPanels();
         }
+      });
+
+      // Mouse drag-to-scroll for single line horizontal chip list
+      let isChipDrag = false, chipStartX = 0, chipScrollLeft = 0;
+      chipsEl.addEventListener('mousedown', e => {
+        isChipDrag = true;
+        chipStartX = e.pageX - chipsEl.offsetLeft;
+        chipScrollLeft = chipsEl.scrollLeft;
+      });
+      window.addEventListener('mouseup', () => { isChipDrag = false; });
+      chipsEl.addEventListener('mouseleave', () => { isChipDrag = false; });
+      chipsEl.addEventListener('mousemove', e => {
+        if (!isChipDrag) return;
+        e.preventDefault();
+        const x = e.pageX - chipsEl.offsetLeft;
+        chipsEl.scrollLeft = chipScrollLeft - (x - chipStartX) * 1.5;
       });
 
       // Road Search Input
@@ -2906,7 +2942,11 @@
       const status = byId('statusSelect').value;
 
       byId('cityChips').querySelectorAll('[data-city]').forEach(chip => {
-        chip.classList.toggle('active', chip.dataset.city === city);
+        const isSelected = chip.dataset.city === city;
+        chip.classList.toggle('active', isSelected);
+        if (isSelected) {
+          chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
       });
       byId('activeCityCountLabel').textContent = city || 'All 11 Cities';
 
@@ -2959,21 +2999,47 @@
       updateStatsAndRoads(filteredList);
 
       if (zoomToFit && filteredList.length > 0 && !activePanelKey) {
-        let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
-        for (let i = 0; i < filteredList.length; i++) {
-          const p = filteredList[i];
-          if (p.lat < minLat) minLat = p.lat;
-          if (p.lat > maxLat) maxLat = p.lat;
-          if (p.lng < minLng) minLng = p.lng;
-          if (p.lng > maxLng) maxLng = p.lng;
-        }
-        const targetBounds = L.latLngBounds([minLat, minLng], [maxLat, maxLng]);
         if (city) {
-          map.flyToBounds(targetBounds, { padding: [50, 50], maxZoom: 16, duration: 1.2 });
+          // Outlier-filtered core cluster & median center calculation
+          const lats = filteredList.map(p => p.lat).sort((a, b) => a - b);
+          const lngs = filteredList.map(p => p.lng).sort((a, b) => a - b);
+          const medLat = lats[Math.floor(lats.length / 2)];
+          const medLng = lngs[Math.floor(lngs.length / 2)];
+
+          // Filter inliers within 0.25 degrees (~25km) of median center to prevent outlier coordinate skew
+          const inliers = filteredList.filter(p => Math.abs(p.lat - medLat) < 0.25 && Math.abs(p.lng - medLng) < 0.25);
+          const focusPts = inliers.length > 0 ? inliers : filteredList;
+
+          let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+          for (let i = 0; i < focusPts.length; i++) {
+            const p = focusPts[i];
+            if (p.lat < minLat) minLat = p.lat;
+            if (p.lat > maxLat) maxLat = p.lat;
+            if (p.lng < minLng) minLng = p.lng;
+            if (p.lng > maxLng) maxLng = p.lng;
+          }
+
+          const targetBounds = L.latLngBounds([minLat, minLng], [maxLat, maxLng]);
+          const targetCenter = targetBounds.getCenter();
+          const calcZoom = map.getBoundsZoom(targetBounds, false, [50, 50]);
+          // Zoom in smoothly to city street level (at least level 14, up to 16)
+          const targetZoom = Math.min(16, Math.max(14, calcZoom));
+
+          map.flyTo(targetCenter, targetZoom, { duration: 1.2 });
           const cityLights = filteredList.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
-          showToast(`📍 Focused on ${city.replace('-', ' ')} (${cityLights.toLocaleString()} lights)`);
+          showToast(`📍 Zoomed into ${city.replace('-', ' ')} (${cityLights.toLocaleString()} lights)`);
         } else {
-          map.fitBounds(targetBounds, { padding: [40, 40], maxZoom: 16, animate: true });
+          // When All Cities is selected, zoom out to view the entire state of Assam
+          let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+          for (let i = 0; i < filteredList.length; i++) {
+            const p = filteredList[i];
+            if (p.lat < minLat) minLat = p.lat;
+            if (p.lat > maxLat) maxLat = p.lat;
+            if (p.lng < minLng) minLng = p.lng;
+            if (p.lng > maxLng) maxLng = p.lng;
+          }
+          const allBounds = L.latLngBounds([minLat, minLng], [maxLat, maxLng]);
+          map.fitBounds(allBounds, { padding: [40, 40], maxZoom: 16, animate: true });
         }
       }
 
