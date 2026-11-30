@@ -5,8 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Assam City Street Light Map · GIS Live Tracking</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
   <style>
     :root {
       --ink: #0f172a;
@@ -932,6 +930,13 @@
     .progress-fill { height: 100%; width: 0%; background: var(--blue); transition: width .15s ease; }
 
     /* Vector Icons & Glowing Animations */
+    .asset-canvas-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: auto;
+      z-index: 450;
+    }
     .asset-svg-icon {
       display: grid;
       place-items: center;
@@ -939,18 +944,16 @@
     }
     .asset-svg-icon:hover { transform: scale(1.25); z-index: 999 !important; }
     .asset-svg-icon.panel-active {
-      filter: drop-shadow(0 0 14px rgba(234, 88, 12, 1));
-      transform: scale(1.28) !important;
+      filter: drop-shadow(0 0 8px rgba(234, 88, 12, 0.95));
+      transform: scale(1.25) !important;
       z-index: 1002 !important;
-      animation: bulbGlowPulse 1.8s ease-in-out infinite;
     }
     .asset-svg-icon.light-connected {
-      filter: drop-shadow(0 0 12px rgba(250, 204, 21, 1)) drop-shadow(0 0 24px rgba(234, 179, 8, .85)) brightness(1.15);
-      transform: scale(1.22) !important;
+      filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95)) brightness(1.15);
+      transform: scale(1.2) !important;
       z-index: 1001 !important;
-      animation: bulbGlowPulse 1.8s ease-in-out infinite;
     }
-    .asset-svg-icon.marker-dimmed { opacity: .25; }
+    .asset-svg-icon.marker-dimmed { opacity: .4; }
 
     /* Hardware-accelerated glowing animations optimized for TV and mobile */
     @keyframes bulbGlowPulse {
@@ -1267,14 +1270,6 @@
           <input id="showPanelMarkers" type="checkbox" aria-label="Show panel markers on the map" checked>
         </div>
 
-        <div class="filter-row">
-          <label for="renderModeSelect">Render Mode</label>
-          <select id="renderModeSelect">
-            <option value="smart">Smart View (Anti-Hang)</option>
-            <option value="clustered">Clustered Groups</option>
-          </select>
-        </div>
-
         <div class="legend" id="customLegend"></div>
 
         <div class="section-title">
@@ -1363,7 +1358,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
   <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
 
   <script>
@@ -1378,7 +1372,7 @@
     ];
     const DB_NAME = 'AssamStreetLightDB_MultiCity';
     const DB_STORE = 'datasets';
-    const DB_KEY = 'assam_cities_v6';
+    const DB_KEY = 'assam_cities_v7';
 
     // Canonical totals across the 11 surveyed municipalities
     const CANONICAL_TOTAL_LIGHTS = 9512;
@@ -1387,6 +1381,22 @@
 
     const ASSAM_CENTER = [26.4, 93.1];
     const MAX_VIEWPORT_SVG_MARKERS = 3000;
+
+    // Accurate city centers and street-level zoom for immediate focus
+    const CITY_CENTERS = {
+      'Dibrugarh': { center: [27.4777, 94.9146], zoom: 14 },
+      'Nalbari': { center: [26.4405, 91.4360], zoom: 14 },
+      'Tezpur': { center: [26.4705, 90.5608], zoom: 14 },
+      'Silchar': { center: [24.8219, 92.7953], zoom: 14 },
+      'North Lakhimpur': { center: [27.2385, 94.1035], zoom: 14 },
+      'Golaghat': { center: [26.5120, 93.9712], zoom: 14 },
+      'Bongaigaon': { center: [27.4887, 95.3619], zoom: 14 },
+      'Tinsukia': { center: [26.6206, 92.7947], zoom: 14 },
+      'Nagaon': { center: [26.3497, 92.6868], zoom: 14 },
+      'North-Guwahati': { center: [26.6276, 92.7969], zoom: 14 },
+      'North Guwahati': { center: [26.6276, 92.7969], zoom: 14 },
+      'Jorhat': { center: [26.7565, 94.2087], zoom: 15 }
+    };
 
     let allRecords = [];
     let filteredList = [];
@@ -1399,7 +1409,7 @@
     const lookupRoads = new Map();
 
     let map, baseLayers, currentBaseKey = 'googleStreet';
-    let fullPointLayer, canvasDotLayer, clusterLayer, circuitLayer, circuitRenderer;
+    let bulkCanvasLayer, circuitLayer, circuitRenderer;
     let activePanelKey = '';
     let activeLegendFilter = '';
     let searchTimer = null;
@@ -1485,6 +1495,135 @@
       });
       return ICON_POOL[key];
     }
+
+    // =========================================================================
+    // 2B. PRE-RENDERED HIGH-PERFORMANCE SPRITES (Fast 60 FPS Canvas Rendering)
+    // =========================================================================
+    function createPinSprite(w, h, pinColor) {
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), 2.5);
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      c.style.width = `${w}px`;
+      c.style.height = `${h}px`;
+      const ctx = c.getContext('2d');
+      ctx.scale(dpr * (w / 24), dpr * (h / 30));
+
+      // Teardrop map pin body pointing down to (12, 28)
+      ctx.beginPath();
+      ctx.moveTo(12, 28);
+      ctx.bezierCurveTo(12, 28, 3, 17.5, 3, 10.5);
+      ctx.arc(12, 10.5, 9, Math.PI, 0, false);
+      ctx.bezierCurveTo(21, 17.5, 12, 28, 12, 28);
+      ctx.closePath();
+
+      ctx.fillStyle = pinColor || '#ffa705';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+
+      // White serrated sunburst core (from user reference image)
+      const cx = 12, cy = 10.5;
+      const rOuter = 4.6, rInner = 3.3, points = 12;
+      ctx.beginPath();
+      for (let i = 0; i < points * 2; i++) {
+        const angle = (i * Math.PI) / points - Math.PI / 2;
+        const r = i % 2 === 0 ? rOuter : rInner;
+        const x = cx + Math.cos(angle) * r;
+        const y = cy + Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      // Solid white center core
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      return c;
+    }
+
+    function createPanelCircleSprite(size) {
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), 3);
+      const c = document.createElement('canvas');
+      const s = Math.round(size * dpr);
+      c.width = s;
+      c.height = s;
+      c.style.width = `${size}px`;
+      c.style.height = `${size}px`;
+      const ctx = c.getContext('2d');
+
+      const center = s / 2;
+      const radius = (s / 2) - (1.2 * dpr);
+
+      // Outer drop shadow ring
+      ctx.beginPath();
+      ctx.arc(center, center, radius + (0.8 * dpr), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fill();
+
+      // Circular panel badge in vibrant orange (#ea580c)
+      ctx.beginPath();
+      ctx.arc(center, center, radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#ea580c';
+      ctx.fill();
+
+      // Outer crisp white border
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.2, 1.3 * dpr);
+      ctx.stroke();
+
+      // Bold, highly prominent white "P"
+      const fontSize = Math.round(s * 0.65);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('P', center, center + (0.4 * dpr));
+
+      return c;
+    }
+
+    const SPRITES = {
+      initialized: false,
+      init() {
+        if (this.initialized) return;
+        this.initialized = true;
+
+        this.pinWorkingSmall = createPinSprite(13, 17, '#ffa705');
+        this.pinWorkingMedium = createPinSprite(16, 21, '#ffa705');
+        this.pinWorkingLarge = createPinSprite(22, 28, '#ffa705');
+
+        this.pinFaultySmall = createPinSprite(13, 17, '#dc2626');
+        this.pinFaultyMedium = createPinSprite(16, 21, '#dc2626');
+        this.pinFaultyLarge = createPinSprite(22, 28, '#dc2626');
+
+        this.pinSingleDecSmall = createPinSprite(13, 17, '#0d9488');
+        this.pinSingleDecMedium = createPinSprite(16, 21, '#0d9488');
+        this.pinSingleDecLarge = createPinSprite(22, 28, '#0d9488');
+
+        this.pinDoubleDecSmall = createPinSprite(13, 17, '#7c3aed');
+        this.pinDoubleDecMedium = createPinSprite(16, 21, '#7c3aed');
+        this.pinDoubleDecLarge = createPinSprite(22, 28, '#7c3aed');
+
+        this.pinPoleSmall = createPinSprite(13, 17, '#475569');
+        this.pinPoleMedium = createPinSprite(16, 21, '#475569');
+        this.pinPoleLarge = createPinSprite(22, 28, '#475569');
+
+        this.panelSmall = createPanelCircleSprite(13);
+        this.panelMedium = createPanelCircleSprite(16);
+        this.panelLarge = createPanelCircleSprite(20);
+      }
+    };
 
     function buildLegend() {
       const items = [
@@ -1692,22 +1831,11 @@
 
       circuitRenderer = L.svg({ padding: 0.5 }).addTo(map);
       circuitLayer = L.layerGroup().addTo(map);
-      canvasDotLayer = L.layerGroup().addTo(map);
-      fullPointLayer = L.layerGroup().addTo(map);
-      clusterLayer = L.markerClusterGroup({
-        chunkedLoading: true,
-        chunkInterval: 80,
-        chunkDelay: 15,
-        spiderfyOnMaxZoom: true,
-        showCoverageOnHover: false,
-        maxClusterRadius: 40
-      });
+      bulkCanvasLayer = createBulkCanvasLayer().addTo(map);
 
       map.on('moveend zoomend', () => {
-        if (byId('renderModeSelect').value === 'smart') {
-          clearTimeout(moveRenderTimer);
-          moveRenderTimer = setTimeout(renderViewportSmart, 60);
-        }
+        clearTimeout(moveRenderTimer);
+        moveRenderTimer = setTimeout(renderViewportSmart, 40);
       });
 
       map.on('click', () => {
@@ -2587,9 +2715,7 @@
       if (byId('showPanelMarkers')) {
         byId('showPanelMarkers').addEventListener('change', e => {
           showPanelMarkers = e.target.checked;
-          const mode = byId('renderModeSelect').value;
-          if (mode === 'clustered') renderClusteredMode();
-          else renderViewportSmart();
+          renderViewportSmart();
         });
       }
 
@@ -2715,7 +2841,6 @@
       if (byId('closeSidebarBtn')) byId('closeSidebarBtn').addEventListener('click', toggleDashboardPanels);
       if (byId('sidebarBackdrop')) byId('sidebarBackdrop').addEventListener('click', toggleDashboardPanels);
 
-      byId('renderModeSelect').addEventListener('change', () => applyFilters(false));
       byId('citySelect').addEventListener('change', () => {
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
@@ -2999,38 +3124,13 @@
 
       updateStatsAndRoads(filteredList);
 
-      if (zoomToFit && filteredList.length > 0 && !activePanelKey) {
-        if (city) {
-          // Outlier-filtered core cluster & median center calculation
-          const lats = filteredList.map(p => p.lat).sort((a, b) => a - b);
-          const lngs = filteredList.map(p => p.lng).sort((a, b) => a - b);
-          const medLat = lats[Math.floor(lats.length / 2)];
-          const medLng = lngs[Math.floor(lngs.length / 2)];
-
-          // Filter inliers within 0.25 degrees (~25km) of median center to prevent outlier coordinate skew
-          const inliers = filteredList.filter(p => Math.abs(p.lat - medLat) < 0.25 && Math.abs(p.lng - medLng) < 0.25);
-          const focusPts = inliers.length > 0 ? inliers : filteredList;
-
-          let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
-          for (let i = 0; i < focusPts.length; i++) {
-            const p = focusPts[i];
-            if (p.lat < minLat) minLat = p.lat;
-            if (p.lat > maxLat) maxLat = p.lat;
-            if (p.lng < minLng) minLng = p.lng;
-            if (p.lng > maxLng) maxLng = p.lng;
-          }
-
-          const targetBounds = L.latLngBounds([minLat, minLng], [maxLat, maxLng]);
-          const targetCenter = targetBounds.getCenter();
-          const calcZoom = map.getBoundsZoom(targetBounds, false, [50, 50]);
-          // Zoom in smoothly to city street level (at least level 14, up to 16)
-          const targetZoom = Math.min(16, Math.max(14, calcZoom));
-
-          map.flyTo(targetCenter, targetZoom, { duration: 1.2 });
+      if (zoomToFit && filteredList.length > 0) {
+        if (city && CITY_CENTERS[city]) {
+          const cfg = CITY_CENTERS[city];
+          map.setView(cfg.center, cfg.zoom, { animate: false });
           const cityLights = filteredList.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
           showToast(`📍 Zoomed into ${city.replace('-', ' ')} (${cityLights.toLocaleString()} lights)`);
-        } else {
-          // When All Cities is selected, zoom out to view the entire state of Assam
+        } else if (city) {
           let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
           for (let i = 0; i < filteredList.length; i++) {
             const p = filteredList[i];
@@ -3039,129 +3139,266 @@
             if (p.lng < minLng) minLng = p.lng;
             if (p.lng > maxLng) maxLng = p.lng;
           }
-          const allBounds = L.latLngBounds([minLat, minLng], [maxLat, maxLng]);
-          map.fitBounds(allBounds, { padding: [40, 40], maxZoom: 16, animate: true });
+          map.fitBounds(L.latLngBounds([minLat, minLng], [maxLat, maxLng]), { padding: [35, 35], maxZoom: 15, animate: false });
+        } else {
+          // When All Cities is selected, zoom out to view the entire state of Assam
+          map.setView(ASSAM_CENTER, 7, { animate: false });
         }
       }
 
-      const mode = byId('renderModeSelect').value;
-      if (mode === 'clustered' && !activePanelKey) {
-        renderClusteredMode();
-      } else {
-        renderViewportSmart();
-      }
+      renderViewportSmart();
     }
 
     function renderViewportSmart() {
-      if (map.hasLayer(clusterLayer)) map.removeLayer(clusterLayer);
-      if (!map.hasLayer(fullPointLayer)) map.addLayer(fullPointLayer);
-      if (!map.hasLayer(canvasDotLayer)) map.addLayer(canvasDotLayer);
-
-      fullPointLayer.clearLayers();
-      canvasDotLayer.clearLayers();
+      if (!bulkCanvasLayer) return;
+      bulkCanvasLayer.redraw();
       circuitLayer.clearLayers();
-
-      if (filteredList.length === 0) return;
-
-      const bounds = map.getBounds().pad(0.15);
-      const visible = [];
-      const activeCircuitRecords = [];
-      const currentCity = byId('citySelect').value;
-
-      for (let i = 0; i < filteredList.length; i++) {
-        const r = filteredList[i];
-        if (activePanelKey && r.panelKey === activePanelKey) {
-          activeCircuitRecords.push(r);
-        } else if (currentCity || bounds.contains([r.lat, r.lng])) {
-          visible.push(r);
-        }
-      }
-
-      if (activePanelKey && activeCircuitRecords.length > 0) {
-        drawByeLaneCircuit(activeCircuitRecords);
-        activeCircuitRecords.forEach(r => {
-          const stClass = r.kind === 'panel' ? 'panel-active' : 'light-connected';
-          fullPointLayer.addLayer(createInteractiveMarker(r, stClass));
-        });
-      }
-
-      const zoom = map.getZoom();
-      const isZoomedOut = zoom <= 12;
-      const useFullSvg = visible.length <= MAX_VIEWPORT_SVG_MARKERS;
-
-      if (useFullSvg) {
-        for (let i = 0; i < visible.length; i++) {
-          const r = visible[i];
-          const isPanel = r.kind === 'panel';
-          const isActive = activePanelKey && r.panelKey === activePanelKey;
-          if (isPanel && !showPanelMarkers && activeLegendFilter !== 'panel' && !isActive) continue;
-          const dimClass = activePanelKey ? (isActive ? (isPanel ? 'panel-active' : 'light-connected') : 'marker-dimmed') : '';
-          fullPointLayer.addLayer(createInteractiveMarker(r, dimClass, isZoomedOut && isPanel));
-        }
-      } else {
-        for (let i = 0; i < visible.length; i++) {
-          const r = visible[i];
-          const isPanel = r.kind === 'panel';
-          const isActive = activePanelKey && r.panelKey === activePanelKey;
-          if (isPanel) {
-            if (!showPanelMarkers && activeLegendFilter !== 'panel' && !isActive) continue;
-            const dimClass = activePanelKey ? (isActive ? 'panel-active' : 'marker-dimmed') : '';
-            fullPointLayer.addLayer(createInteractiveMarker(r, dimClass, isZoomedOut));
-          } else {
-            const color = r.kind === 'double-decorative' ? '#7c3aed'
-              : r.kind === 'single-decorative' ? '#0d9488'
-              : r.stState === 'faulty' ? '#dc2626' : '#f59e0b';
-
-            const dot = L.circleMarker([r.lat, r.lng], {
-              radius: isActive ? 7.5 : 5.5,
-              fillColor: isActive ? '#facc15' : color,
-              color: '#ffffff',
-              weight: isActive ? 2.5 : 1.2,
-              fillOpacity: activePanelKey ? (isActive ? 1.0 : 0.25) : 0.92
-            });
-            dot.on('click', () => dot.bindPopup(buildPopupHtml(r)).openPopup());
-            canvasDotLayer.addLayer(dot);
+      if (activePanelKey) {
+        const activeCircuitRecords = [];
+        for (let i = 0; i < allRecords.length; i++) {
+          if (allRecords[i].panelKey === activePanelKey) {
+            activeCircuitRecords.push(allRecords[i]);
           }
         }
-      }
-    }
-
-    function renderClusteredMode() {
-      fullPointLayer.clearLayers();
-      canvasDotLayer.clearLayers();
-      circuitLayer.clearLayers();
-      clusterLayer.clearLayers();
-
-      if (!map.hasLayer(clusterLayer)) map.addLayer(clusterLayer);
-
-      const zoom = map.getZoom();
-      const isZoomedOut = zoom <= 12;
-      const markers = [];
-      for (let i = 0; i < filteredList.length; i++) {
-        const r = filteredList[i];
-        if (r.kind === 'panel' && !showPanelMarkers && activeLegendFilter !== 'panel' && (!activePanelKey || r.panelKey !== activePanelKey)) continue;
-        markers.push(createInteractiveMarker(r, '', isZoomedOut && r.kind === 'panel'));
-      }
-      clusterLayer.addLayers(markers);
-    }
-
-    function createInteractiveMarker(r, stateClass, isSmall = false) {
-      const icon = getPooledIcon(r.kind, r.stState === 'faulty', stateClass, isSmall);
-      const marker = L.marker([r.lat, r.lng], {
-        icon,
-        zIndexOffset: stateClass === 'panel-active' ? 1000 : stateClass === 'light-connected' ? 800 : (r.kind === 'panel' ? 500 : 0)
-      });
-
-      marker.on('click', e => {
-        L.DomEvent.stopPropagation(e);
-        if (r.kind === 'panel' && r.panelKey) {
-          activatePanelCircuit(r.panelKey, true);
-        } else {
-          marker.bindPopup(buildPopupHtml(r)).openPopup();
+        if (activeCircuitRecords.length > 1) {
+          drawByeLaneCircuit(activeCircuitRecords);
         }
-      });
+      }
+    }
 
-      return marker;
+    // Kept as compatibility entry point
+    function renderClusteredMode() { renderViewportSmart(); }
+
+    function createBulkCanvasLayer() {
+      return new (L.Layer.extend({
+        onAdd(mapInstance) {
+          this._map = mapInstance;
+          this._canvas = L.DomUtil.create('canvas', 'asset-canvas-layer');
+          this._canvas.setAttribute('aria-label', 'Map of street-light assets. Click a point for details.');
+          this._canvas.tabIndex = 0;
+          this._canvas.style.position = 'absolute';
+          this._canvas.style.pointerEvents = 'auto';
+          this._canvas.style.zIndex = '450';
+          this._ctx = this._canvas.getContext('2d', { alpha: true });
+          mapInstance.getPanes().overlayPane.appendChild(this._canvas);
+          mapInstance.on('moveend zoomend resize', this._reset, this);
+          this._clickHandler = event => this._handleClick(event);
+          this._dblClickHandler = event => this._handleDblClick(event);
+          this._moveHandler = event => this._handleMove(event);
+          this._canvas.addEventListener('click', this._clickHandler);
+          this._canvas.addEventListener('dblclick', this._dblClickHandler);
+          this._canvas.addEventListener('mousemove', this._moveHandler);
+          this._canvas.addEventListener('mouseleave', () => { this._canvas.style.cursor = ''; });
+          this._reset();
+        },
+        onRemove(mapInstance) {
+          mapInstance.off('moveend zoomend resize', this._reset, this);
+          if (this._canvas) {
+            this._canvas.removeEventListener('click', this._clickHandler);
+            this._canvas.removeEventListener('dblclick', this._dblClickHandler);
+            this._canvas.removeEventListener('mousemove', this._moveHandler);
+            this._canvas.remove();
+          }
+          this._canvas = null;
+          this._map = null;
+        },
+        redraw() {
+          if (!this._map) return;
+          if (this._frame) cancelAnimationFrame(this._frame);
+          this._frame = requestAnimationFrame(() => { this._frame = 0; this._reset(); });
+        },
+        _reset() {
+          if (!this._map || !this._canvas) return;
+          const size = this._map.getSize();
+          const ratio = Math.min(Math.max(1, window.devicePixelRatio || 1), 2.5);
+          this._canvas.style.width = `${size.x}px`;
+          this._canvas.style.height = `${size.y}px`;
+          this._canvas.width = Math.max(1, Math.round(size.x * ratio));
+          this._canvas.height = Math.max(1, Math.round(size.y * ratio));
+          L.DomUtil.setPosition(this._canvas, this._map.containerPointToLayerPoint([0, 0]));
+          this._ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+          this._drawPoints(size);
+        },
+        _drawPoints(size) {
+          const ctx = this._ctx;
+          ctx.clearRect(0, 0, size.x, size.y);
+          this._hitGrid = new Map();
+          if (!filteredList.length) return;
+          SPRITES.init();
+
+          const map = this._map;
+          const bounds = map.getBounds().pad(0.06);
+          const minLat = bounds.getSouth(), maxLat = bounds.getNorth();
+          const minLng = bounds.getWest(), maxLng = bounds.getEast();
+          const zoom = map.getZoom();
+          const gridSize = 28;
+          const hitGrid = this._hitGrid;
+
+          let sizeKey = 'Medium';
+          let pinW = 16, pinH = 21;
+          let panelSprite = SPRITES.panelMedium;
+          let panelSize = 16;
+          if (zoom < 11) {
+            sizeKey = 'Small';
+            panelSprite = SPRITES.panelSmall;
+            pinW = 13; pinH = 17;
+            panelSize = 13;
+          } else if (zoom >= 13) {
+            sizeKey = 'Large';
+            panelSprite = SPRITES.panelLarge;
+            pinW = 22; pinH = 28;
+            panelSize = 20;
+          }
+          const anchorX = Math.round(pinW / 2);
+          const anchorY = Math.round(pinH * (28 / 30));
+          const pRadius = Math.round(panelSize / 2);
+
+          const visibleLights = [];
+          const visiblePanels = [];
+
+          const recordsToDraw = activePanelKey ? [...filteredList] : filteredList;
+          if (activePanelKey) {
+            const seenKeys = new Set(filteredList.map(r => r.id || `${r.lat},${r.lng}`));
+            for (let i = 0; i < allRecords.length; i++) {
+              const r = allRecords[i];
+              if (r.panelKey === activePanelKey) {
+                const key = r.id || `${r.lat},${r.lng}`;
+                if (!seenKeys.has(key)) {
+                  seenKeys.add(key);
+                  recordsToDraw.push(r);
+                }
+              }
+            }
+          }
+
+          for (let i = 0; i < recordsToDraw.length; i++) {
+            const r = recordsToDraw[i];
+            if (r.lat < minLat || r.lat > maxLat || r.lng < minLng || r.lng > maxLng) continue;
+
+            const pt = map.latLngToContainerPoint([r.lat, r.lng]);
+            if (pt.x < -30 || pt.y < -30 || pt.x > size.x + 30 || pt.y > size.y + 30) continue;
+
+            const active = !!activePanelKey && r.panelKey === activePanelKey;
+            const isPanel = r.kind === 'panel';
+
+            if (isPanel) {
+              if (showPanelMarkers || activeLegendFilter === 'panel' || active) {
+                visiblePanels.push({ pt, active, r });
+                const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
+                let bucket = hitGrid.get(key);
+                if (!bucket) hitGrid.set(key, bucket = []);
+                bucket.push({ x: pt.x, y: pt.y, r: pRadius + 4, record: r, isPanel: true });
+              }
+            } else {
+              visibleLights.push({ pt, active, r });
+              const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
+              let bucket = hitGrid.get(key);
+              if (!bucket) hitGrid.set(key, bucket = []);
+              bucket.push({ x: pt.x, y: pt.y - anchorY / 2, r: 11, record: r, isPanel: false });
+            }
+          }
+
+          const opacity = activePanelKey ? 0.22 : 1.0;
+
+          // 1. Draw all survey lights FIRST
+          for (let i = 0; i < visibleLights.length; i++) {
+            const { pt, active, r } = visibleLights[i];
+            const alpha = activePanelKey && !active ? opacity : 1.0;
+            if (ctx.globalAlpha !== alpha) ctx.globalAlpha = alpha;
+
+            let type = 'Working';
+            if (r.stState === 'faulty') type = 'Faulty';
+            else if (r.kind === 'single-decorative') type = 'SingleDec';
+            else if (r.kind === 'double-decorative') type = 'DoubleDec';
+            else if (r.kind === 'pole') type = 'Pole';
+
+            const lightSprite = SPRITES[`pin${type}${sizeKey}`] || SPRITES[`pinWorking${sizeKey}`];
+            ctx.drawImage(lightSprite, Math.round(pt.x - anchorX), Math.round(pt.y - anchorY), pinW, pinH);
+
+            if (active) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y - anchorY / 2, anchorX + 4, 0, Math.PI * 2);
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+            }
+          }
+
+          // 2. Draw CCMS Control Panels ON TOP as circular badges
+          for (let i = 0; i < visiblePanels.length; i++) {
+            const { pt, active } = visiblePanels[i];
+            ctx.globalAlpha = 1.0;
+
+            ctx.drawImage(panelSprite, Math.round(pt.x - pRadius), Math.round(pt.y - pRadius), panelSize, panelSize);
+
+            if (active) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, pRadius + 4, 0, Math.PI * 2);
+              ctx.strokeStyle = '#22c55e';
+              ctx.lineWidth = 3.0;
+              ctx.stroke();
+            }
+          }
+
+          ctx.globalAlpha = 1.0;
+        },
+        _findPoint(x, y) {
+          if (!this._hitGrid) return null;
+          const cell = 28;
+          const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+          let best = null, bestD = Infinity;
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              const bucket = this._hitGrid.get(`${gx + dx}:${gy + dy}`) || [];
+              for (let i = 0; i < bucket.length; i++) {
+                const p = bucket[i];
+                const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+                const effectiveD = p.isPanel ? d * 0.7 : d;
+                if (d <= p.r * p.r && effectiveD <= bestD) {
+                  best = p.record;
+                  bestD = effectiveD;
+                }
+              }
+            }
+          }
+          return best;
+        },
+        _handleMove(event) {
+          if (this._moveThrottle) return;
+          this._moveThrottle = requestAnimationFrame(() => {
+            this._moveThrottle = 0;
+            const rect = this._canvas.getBoundingClientRect();
+            const hit = this._findPoint(event.clientX - rect.left, event.clientY - rect.top);
+            this._canvas.style.cursor = hit ? 'pointer' : '';
+          });
+        },
+        _handleClick(event) {
+          const rect = this._canvas.getBoundingClientRect();
+          const record = this._findPoint(event.clientX - rect.left, event.clientY - rect.top);
+          if (!record) return;
+          L.DomEvent.stopPropagation(event);
+          if (record.kind === 'panel' && record.panelKey) {
+            activatePanelCircuit(record.panelKey, false);
+          } else {
+            L.popup({ maxWidth: 320, offset: [0, -10] })
+              .setLatLng([record.lat, record.lng])
+              .setContent(buildPopupHtml(record))
+              .openOn(this._map);
+          }
+        },
+        _handleDblClick(event) {
+          const rect = this._canvas.getBoundingClientRect();
+          const record = this._findPoint(event.clientX - rect.left, event.clientY - rect.top);
+          if (!record) return;
+          L.DomEvent.stopPropagation(event);
+          if (record.kind === 'panel') {
+            L.popup({ maxWidth: 320, offset: [0, -14] })
+              .setLatLng([record.lat, record.lng])
+              .setContent(buildPopupHtml(record))
+              .openOn(this._map);
+          }
+        }
+      }))();
     }
 
     // =========================================================================
@@ -3169,10 +3406,14 @@
     // =========================================================================
     function activatePanelCircuit(panelKey, openPopupOnPanel = false) {
       activePanelKey = panelKey;
-      let circuitItems = filteredList.filter(r => r.panelKey === panelKey);
-      if (circuitItems.length === 0) {
-        circuitItems = allRecords.filter(r => r.panelKey === panelKey);
+      if (activeLegendFilter) {
+        activeLegendFilter = '';
+        document.querySelectorAll('.legend-item[data-legend-key]').forEach(btn => {
+          btn.classList.remove('active');
+          btn.setAttribute('aria-pressed', 'false');
+        });
       }
+      let circuitItems = allRecords.filter(r => r.panelKey === panelKey);
 
       if (circuitItems.length > 0) {
         const bounds = L.latLngBounds(circuitItems.map(r => [r.lat, r.lng]));
@@ -3207,9 +3448,7 @@
       if (circuitLayer) circuitLayer.clearLayers();
       map.closePopup();
       if (shouldRefresh) {
-        const mode = byId('renderModeSelect').value;
-        if (mode === 'clustered') renderClusteredMode();
-        else renderViewportSmart();
+        renderViewportSmart();
       }
     }
 
