@@ -1382,21 +1382,23 @@
     const ASSAM_CENTER = [26.4, 93.1];
     const MAX_VIEWPORT_SVG_MARKERS = 3000;
 
-    // Accurate city centers and street-level zoom for immediate focus
-    const CITY_CENTERS = {
-      'Dibrugarh': { center: [27.4777, 94.9146], zoom: 14 },
-      'Nalbari': { center: [26.4405, 91.4360], zoom: 14 },
-      'Tezpur': { center: [26.4705, 90.5608], zoom: 14 },
-      'Silchar': { center: [24.8219, 92.7953], zoom: 14 },
-      'North Lakhimpur': { center: [27.2385, 94.1035], zoom: 14 },
-      'Golaghat': { center: [26.5120, 93.9712], zoom: 14 },
-      'Bongaigaon': { center: [27.4887, 95.3619], zoom: 14 },
-      'Tinsukia': { center: [26.6206, 92.7947], zoom: 14 },
-      'Nagaon': { center: [26.3497, 92.6868], zoom: 14 },
-      'North-Guwahati': { center: [26.6276, 92.7969], zoom: 14 },
-      'North Guwahati': { center: [26.6276, 92.7969], zoom: 14 },
-      'Jorhat': { center: [26.7565, 94.2087], zoom: 15 }
+    // Geographic Latitude & Longitude coordinates for each City / Municipality
+    const cityLocations = {
+      "Bongaigaon": { lat: 26.4775, lng: 90.5584, zoom: 14 },
+      "Guwahati": { lat: 26.1445, lng: 91.7362, zoom: 14 },
+      "North-Guwahati": { lat: 26.1950, lng: 91.7100, zoom: 14 },
+      "North Guwahati": { lat: 26.1950, lng: 91.7100, zoom: 14 },
+      "Tezpur": { lat: 26.6528, lng: 92.7926, zoom: 14 },
+      "Dibrugarh": { lat: 27.4728, lng: 94.9120, zoom: 14 },
+      "Silchar": { lat: 24.8333, lng: 92.7789, zoom: 14 },
+      "North Lakhimpur": { lat: 27.2345, lng: 94.1030, zoom: 14 },
+      "Jorhat": { lat: 26.7509, lng: 94.2037, zoom: 14 },
+      "Nagaon": { lat: 26.3452, lng: 92.6840, zoom: 14 },
+      "Nalbari": { lat: 26.4447, lng: 91.4390, zoom: 14 },
+      "Tinsukia": { lat: 27.4922, lng: 95.3468, zoom: 14 },
+      "Golaghat": { lat: 26.5167, lng: 93.9667, zoom: 14 }
     };
+    const CITY_CENTERS = cityLocations; // Alias for backwards compatibility
 
     let allRecords = [];
     let filteredList = [];
@@ -3124,13 +3126,13 @@
 
       updateStatsAndRoads(filteredList);
 
-      if (zoomToFit && filteredList.length > 0) {
-        if (city && CITY_CENTERS[city]) {
-          const cfg = CITY_CENTERS[city];
-          map.setView(cfg.center, cfg.zoom, { animate: false });
+      if (zoomToFit) {
+        if (city && cityLocations[city]) {
+          const loc = cityLocations[city];
+          map.flyTo([loc.lat, loc.lng], loc.zoom || 14, { duration: 1.0 });
           const cityLights = filteredList.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
-          showToast(`📍 Zoomed into ${city.replace('-', ' ')} (${cityLights.toLocaleString()} lights)`);
-        } else if (city) {
+          showToast(`📍 Auto-zoomed to ${city.replace('-', ' ')} (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}) · ${cityLights.toLocaleString()} lights`);
+        } else if (city && filteredList.length > 0) {
           let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
           for (let i = 0; i < filteredList.length; i++) {
             const p = filteredList[i];
@@ -3139,10 +3141,10 @@
             if (p.lng < minLng) minLng = p.lng;
             if (p.lng > maxLng) maxLng = p.lng;
           }
-          map.fitBounds(L.latLngBounds([minLat, minLng], [maxLat, maxLng]), { padding: [35, 35], maxZoom: 15, animate: false });
-        } else {
+          map.fitBounds(L.latLngBounds([minLat, minLng], [maxLat, maxLng]), { padding: [35, 35], maxZoom: 14, animate: true });
+        } else if (!city) {
           // When All Cities is selected, zoom out to view the entire state of Assam
-          map.setView(ASSAM_CENTER, 7, { animate: false });
+          map.flyTo(ASSAM_CENTER, 7, { duration: 1.0 });
         }
       }
 
