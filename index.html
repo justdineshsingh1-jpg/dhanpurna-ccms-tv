@@ -1456,7 +1456,7 @@
       const searchNum = numMatch ? parseInt(numMatch[0], 10) : null;
       const isPanelIntent = /\b(?:panel|p)\b/i.test(query) || (searchNum !== null && /^(?:panel|p)?\s*[-–—:]?\s*\d+/i.test(query));
 
-      const isWardQuery = parseWardQuery(rawVal) !== null || /(?:ward|वार्ड|ৱাৰ্ড|waad)/i.test(query);
+      const isWardQuery = parseWardQuery(rawVal) !== null || /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\b/i.test(rawLower) || /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\b/i.test(query);
 
       const scoredPanels = [];
       if (!isWardQuery) {
@@ -1494,7 +1494,7 @@
       const matchedRoads = searchCatalog.roads
         .filter(r => {
           if (isWardQuery && r.label.toLowerCase().includes('ward st')) return false;
-          return r.label.toLowerCase().includes(query) || r.city.toLowerCase().includes(query);
+          return r.label.toLowerCase().includes(query);
         })
         .slice(0, 10);
 
@@ -1765,6 +1765,11 @@
             if (byId('wardSelect')) byId('wardSelect').value = String(wardNum);
             clearActiveCircuit(false);
             applyFilters(true);
+            return;
+          }
+
+          // If incomplete ward query in progress (e.g. "ward", "ward no", "ward number"), do not filter map to road
+          if (/^(?:ward|वार्ड|ৱাৰ্ড|waad|word)(?:\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ))?$/i.test(val.trim())) {
             return;
           }
 
@@ -2251,7 +2256,20 @@
         };
       }
 
-      const isWardIntent = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*\d+/i.test(lower) || parseWardQuery(lower) !== null;
+      const isWardIntent = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\b/i.test(lower);
+
+      // If user said "ward", "ward number", etc. without a number and not an explicit street name, prompt for number
+      if (isWardIntent && !/\b(?:st|street|road|bye\s*lane|uzan)\b/i.test(lower) && !/(?:faulty|not working|broken|off|active|working|on|kharab|bandh)/i.test(lower)) {
+        return {
+          type: 'ward_prompt',
+          rawQuery: query,
+          score: 110,
+          title: 'Select Ward Number',
+          speech: 'Please specify the Ward number from 1 to 60, for example, Ward 23 or Ward 1.',
+          answer: '🏛️ Please specify a <strong>Ward number (1 to 60)</strong>, e.g. <em>"Ward 23"</em>, <em>"Ward 1"</em>, or <em>"Ward 11"</em>.',
+          action: 'none'
+        };
+      }
 
       // 2. Natural Language Filter combo: "Show faulty lights in Ward 12", "Show active lights in Ward 5"
       const comboMatch = lower.match(/(?:show\s+)?(faulty|not working|broken|off|active|working|on|kharab|bandh)\s+lights?\s+(?:in|under|at|me|mein|ke)\s+ward\s*(\d+|[a-z]+)/i);
@@ -2728,8 +2746,10 @@
 
       let sessionCandidates = new Set();
       let liveTextSpoken = '';
+      let voiceSilenceAutoStopTimer = null;
 
       function stopVoiceAndProcess() {
+        clearTimeout(voiceSilenceAutoStopTimer);
         isListeningVoice = false;
         setVoiceVisualState('processing', '⏳ Processing...');
         playMicTone('end');
@@ -2821,6 +2841,7 @@
         isListeningVoice = true;
         sessionCandidates.clear();
         liveTextSpoken = '';
+        clearTimeout(voiceSilenceAutoStopTimer);
         setVoiceVisualState('listening', '🔴 Listening...');
         voiceBtn.title = 'Listening... Speak command now';
         byId('searchInput').placeholder = '🔴 Listening... (e.g. "Panel P101", "Ward 12", "Gandhi Mandap Road")';
@@ -2848,7 +2869,52 @@
         if (liveTextSpoken) {
           byId('searchInput').value = liveTextSpoken;
           byId('clearSearch').style.display = 'block';
+
+          // LIVE REAL-TIME COMMAND EXECUTION:
+          // Check if user spoke a complete Ward command (e.g. "Ward 1", "Ward 23", "Ward No 11", "वार्ड 23")
+          const liveWard = parseWardQuery(liveTextSpoken);
+          if (liveWard !== null) {
+            if (byId('wardSelect')) byId('wardSelect').value = String(liveWard);
+            clearActiveCircuit(false);
+            applyFilters(true);
+
+            const wData = wardsByNumber.get(String(liveWard)) || { ward: String(liveWard), count: 0 };
+            showVoiceAnswer('listening', '🔴 Ward ' + liveWard + ' Detected', liveTextSpoken,
+              '🏛️ <strong>Ward ' + liveWard + '</strong> located (<strong>' + (wData.count || 0).toLocaleString() + '</strong> lights in Guwahati). Finalizing…', '', 0);
+
+            clearTimeout(voiceSilenceAutoStopTimer);
+            voiceSilenceAutoStopTimer = setTimeout(() => {
+              if (isListeningVoice) stopVoiceAndProcess();
+            }, 650);
+            return;
+          }
+
+          // Check if user spoke a complete Panel command (e.g. "Panel 45", "Panel 215")
+          const panelMatch = liveTextSpoken.match(/(?:panel|p|ccms)?\s*[-–—:]?\s*(\d+)/i);
+          const parsedPanelNum = panelMatch ? parseInt(panelMatch[1], 10) : null;
+          if (parsedPanelNum !== null && panelByNumMap.has(parsedPanelNum) && /\b(?:panel|p|ccms)\b/i.test(liveTextSpoken)) {
+            const pObj = panelByNumMap.get(parsedPanelNum);
+            activatePanelCircuit(pObj.key, true);
+            const count = lightCountsByPanel.get(pObj.key) || pObj.count || 0;
+            showVoiceAnswer('listening', '🔴 Panel ' + parsedPanelNum + ' Detected', liveTextSpoken,
+              '⚡ <strong>' + esc(pObj.label) + '</strong> (' + count + ' lights). Finalizing…', '', 0);
+
+            clearTimeout(voiceSilenceAutoStopTimer);
+            voiceSilenceAutoStopTimer = setTimeout(() => {
+              if (isListeningVoice) stopVoiceAndProcess();
+            }, 650);
+            return;
+          }
+
           showVoiceAnswer('listening', '🔴 Listening...', liveTextSpoken, 'Hearing: <em>"' + esc(liveTextSpoken) + '"</em>', '', 0);
+
+          // Auto-stop on pause after speaking command
+          clearTimeout(voiceSilenceAutoStopTimer);
+          voiceSilenceAutoStopTimer = setTimeout(() => {
+            if (isListeningVoice && (liveTextSpoken || sessionCandidates.size > 0)) {
+              stopVoiceAndProcess();
+            }
+          }, 1800);
         }
       };
 
@@ -3353,8 +3419,15 @@
       const city = byId('citySelect').value;
       const rawInput = (byId('searchInput').value || '').toLowerCase().trim();
       let query = rawInput;
+      let ward = byId('wardSelect') ? byId('wardSelect').value : 'all';
       if (rawInput) {
-        if (parseWardQuery(rawInput) !== null) {
+        const detectedWardInInput = parseWardQuery(rawInput);
+        if (detectedWardInInput !== null) {
+          if (byId('wardSelect')) byId('wardSelect').value = String(detectedWardInInput);
+          ward = String(detectedWardInInput);
+          query = '';
+        } else if (/^(?:ward|वार्ड|ৱাৰ্ড|waad|word)(?:\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ))?$/i.test(rawInput)) {
+          // Incomplete ward query in progress: do not match road Ward st
           query = '';
         } else {
           const cleaned = rawInput
@@ -3367,7 +3440,6 @@
       const queryTokens = query ? query.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 1 && !['near', 'the', 'at', 'in', 'on'].includes(t)) : [];
       const status = byId('statusSelect').value;
       const phase = byId('phaseSelect') ? byId('phaseSelect').value : 'all';
-      const ward = byId('wardSelect') ? byId('wardSelect').value : 'all';
 
       byId('cityChips').querySelectorAll('[data-city]').forEach(chip => {
         chip.classList.toggle('active', chip.dataset.city === city);
