@@ -1364,15 +1364,24 @@
     'use strict';
 
     // =========================================================================
-    // 1. CONFIGURATION, CANONICAL STATS & CSV FILE PATHS
+    // 1. CONFIGURATION, LIVE GOOGLE SHEET & CSV FILE PATHS
     // =========================================================================
+    const LIVE_GOOGLE_SHEET = {
+      id: '1vM1iON1uT_zgF0_05pzhyOPbgNIEnfOIvKYIJBzAmvo',
+      sheet: 'Multiple City Light Status',
+      range: 'A1:N15000',
+      publishedUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT2MGznB2pzDSHBrvSLrDpUrcedYiFOglNJG6GZP9urFbH0L5N6KxF4CALFudsgBXDsxkP_V9pO1POM/pub?gid=809753607&single=true&output=csv'
+    };
+    const GOOGLE_SHEET_CSV_URL = LIVE_GOOGLE_SHEET.publishedUrl;
+    const GOOGLE_SHEET_FALLBACK_URL = `https://docs.google.com/spreadsheets/d/${LIVE_GOOGLE_SHEET.id}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(LIVE_GOOGLE_SHEET.sheet)}`;
+
     const PRIMARY_CSV_PATHS = [
       './Multiple City(Outside Guwahati).csv',
       './data.csv'
     ];
     const DB_NAME = 'AssamStreetLightDB_MultiCity';
     const DB_STORE = 'datasets';
-    const DB_KEY = 'assam_cities_v8';
+    const DB_KEY = 'assam_cities_v9';
 
     // Canonical totals across the 11 surveyed municipalities
     const CANONICAL_TOTAL_LIGHTS = 9512;
@@ -1717,16 +1726,37 @@
     async function autoFetchBundledCsv(existingCache = null) {
       let csvUrl = null;
       let remoteSig = '';
+      let isGoogleSheet = false;
 
-      for (const candidate of PRIMARY_CSV_PATHS) {
+      // 1. Check live Google Sheet first (Published link, then gviz fallback)
+      const sheetEndpoints = [
+        GOOGLE_SHEET_CSV_URL,
+        GOOGLE_SHEET_FALLBACK_URL
+      ];
+      for (const ep of sheetEndpoints) {
         try {
-          const headRes = await fetch(candidate, { method: 'HEAD', cache: 'no-cache' });
-          if (headRes.ok) {
-            csvUrl = candidate;
-            remoteSig = `${candidate}|${headRes.headers.get('etag') || ''}|${headRes.headers.get('last-modified') || ''}|${headRes.headers.get('content-length') || ''}`;
+          const sheetRes = await fetch(ep, { method: 'HEAD', cache: 'no-cache' });
+          if (sheetRes.ok) {
+            csvUrl = ep;
+            isGoogleSheet = true;
+            remoteSig = `gsheet|${sheetRes.headers.get('content-length') || ''}|${sheetRes.headers.get('last-modified') || ''}|${sheetRes.headers.get('etag') || ''}`;
             break;
           }
         } catch (_) {}
+      }
+
+      // 2. Fall back to bundled CSV files if Google Sheet is private or offline
+      if (!csvUrl) {
+        for (const candidate of PRIMARY_CSV_PATHS) {
+          try {
+            const headRes = await fetch(candidate, { method: 'HEAD', cache: 'no-cache' });
+            if (headRes.ok) {
+              csvUrl = candidate;
+              remoteSig = `${candidate}|${headRes.headers.get('etag') || ''}|${headRes.headers.get('last-modified') || ''}|${headRes.headers.get('content-length') || ''}`;
+              break;
+            }
+          } catch (_) {}
+        }
       }
 
       if (!csvUrl) {
@@ -1740,16 +1770,17 @@
         return; // Cache is already up to date
       }
 
+      const displayDownloadName = isGoogleSheet ? `Google Sheet (${LIVE_GOOGLE_SHEET.sheet})` : csvUrl.replace(/^\.\//, '');
       if (!existingCache) {
         byId('uploadOverlay').classList.remove('hidden');
         byId('progressBar').style.display = 'block';
         byId('progressFill').style.width = '35%';
-        byId('uploadStatusText').textContent = `Downloading ${csvUrl.replace(/^\.\//, '')}…`;
+        byId('uploadStatusText').textContent = `Downloading ${displayDownloadName}…`;
       }
 
       try {
-        const res = await fetch(`${csvUrl}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('Could not download CSV file');
+        const res = await fetch(`${csvUrl}${csvUrl.includes('?') ? '&' : '?'}v=${Date.now()}`);
+        if (!res.ok) throw new Error('Could not download data feed');
         const csvText = await res.text();
 
         byId('progressFill').style.width = '75%';
@@ -1761,7 +1792,7 @@
           complete: async results => {
             const parsed = normalizeCsvRows(results.data || []);
             if (parsed.length === 0) {
-              showManualUploadPrompt('CSV file has no valid coordinates.');
+              showManualUploadPrompt('Data feed has no valid coordinates.');
               return;
             }
 
@@ -1769,7 +1800,7 @@
             const nowStr = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
             await saveDatasetToCache({
-              fileName: csvUrl.replace(/^\.\//, ''),
+              fileName: displayDownloadName,
               savedAt: nowStr,
               signature: remoteSig,
               isCustomUpload: false,
@@ -1777,17 +1808,19 @@
             });
 
             byId('uploadOverlay').classList.add('hidden');
-            updateHeaderInfo(csvUrl.replace(/^\.\//, ''), allRecords.length, nowStr);
+            updateHeaderInfo(displayDownloadName, allRecords.length, nowStr);
             clearActiveCircuit(false);
             buildSearchCatalog();
             buildCityControls();
             applyFilters(true);
-            showToast(`✅ Loaded ${allRecords.length.toLocaleString()} assets across 11 Assam cities`);
+            showToast(isGoogleSheet
+              ? `⚡ Live synced ${allRecords.length.toLocaleString()} assets from Google Sheet`
+              : `✅ Loaded ${allRecords.length.toLocaleString()} assets across 11 Assam cities`);
           }
         });
       } catch (err) {
         if (!existingCache || existingCache.records.length === 0) {
-          showManualUploadPrompt('Could not auto-load CSV. Select your file manually below.');
+          showManualUploadPrompt('Could not auto-load data feed. Select your file manually below.');
         }
       }
     }
@@ -1802,7 +1835,10 @@
     }
 
     function updateHeaderInfo(fileName, count, savedAt) {
-      byId('fileMetaLabel').textContent = `${fileName} · ${count.toLocaleString()} assets`;
+      const isSheet = String(fileName).toLowerCase().includes('google sheet');
+      byId('fileMetaLabel').innerHTML = isSheet
+        ? `<span style="color:#16a34a;font-weight:700;">🟢 Live Google Sheet</span> · ${count.toLocaleString()} assets`
+        : `${fileName} · ${count.toLocaleString()} assets`;
     }
 
     // =========================================================================
@@ -2715,7 +2751,7 @@
       });
 
       // Refresh Button
-      byId('refreshBtn').addEventListener('click', () => {
+      byId('refreshBtn').addEventListener('click', async () => {
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
         byId('citySelect').value = '';
@@ -2727,7 +2763,8 @@
         if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
         clearActiveCircuit(false);
         applyFilters(true);
-        showToast('↻ Dashboard filters refreshed to all Assam cities');
+        showToast('↻ Syncing latest data from Google Sheet…');
+        await autoFetchBundledCsv(null);
       });
 
       // Panel Marker Checkbox Toggle
