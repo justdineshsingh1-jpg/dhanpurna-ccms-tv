@@ -1378,7 +1378,7 @@
     ];
     const DB_NAME = 'AssamStreetLightDB_MultiCity';
     const DB_STORE = 'datasets';
-    const DB_KEY = 'assam_cities_v5';
+    const DB_KEY = 'assam_cities_v6';
 
     // Canonical totals across the 11 surveyed municipalities
     const CANONICAL_TOTAL_LIGHTS = 9512;
@@ -1399,7 +1399,7 @@
     const lookupRoads = new Map();
 
     let map, baseLayers, currentBaseKey = 'googleStreet';
-    let fullPointLayer, canvasDotLayer, clusterLayer, circuitLayer;
+    let fullPointLayer, canvasDotLayer, clusterLayer, circuitLayer, circuitRenderer;
     let activePanelKey = '';
     let activeLegendFilter = '';
     let searchTimer = null;
@@ -1690,6 +1690,7 @@
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
+      circuitRenderer = L.svg({ padding: 0.5 }).addTo(map);
       circuitLayer = L.layerGroup().addTo(map);
       canvasDotLayer = L.layerGroup().addTo(map);
       fullPointLayer = L.layerGroup().addTo(map);
@@ -3168,23 +3169,26 @@
     // =========================================================================
     function activatePanelCircuit(panelKey, openPopupOnPanel = false) {
       activePanelKey = panelKey;
-      const circuitItems = filteredList.filter(r => r.panelKey === panelKey);
+      let circuitItems = filteredList.filter(r => r.panelKey === panelKey);
+      if (circuitItems.length === 0) {
+        circuitItems = allRecords.filter(r => r.panelKey === panelKey);
+      }
 
       if (circuitItems.length > 0) {
         const bounds = L.latLngBounds(circuitItems.map(r => [r.lat, r.lng]));
-        map.fitBounds(bounds.pad(0.20), { maxZoom: 19, animate: true });
+        map.fitBounds(bounds.pad(0.18), { maxZoom: 19, animate: true });
       }
 
       renderViewportSmart();
 
       const panelRec = circuitItems.find(r => r.kind === 'panel') || circuitItems[0];
-      const lightCount = circuitItems.filter(r => r.kind !== 'panel').length;
+      const lightCount = circuitItems.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
       const lanes = new Set(circuitItems.map(r => r.lane).filter(Boolean));
 
       byId('circuitBanner').classList.add('active');
       byId('circuitBannerTitle').textContent = panelRec ? panelRec.panel : 'Selected Panel';
       byId('circuitBannerSub').textContent = `${lightCount} connected light(s) across ${lanes.size} bye-lane(s)`;
-      showToast(`⚡ ${panelRec ? panelRec.panel : 'Panel'}: ${lightCount} lights connected`);
+      showToast(`⚡ ${panelRec ? panelRec.panel : 'Panel'}: ${lightCount} lights connected along ${lanes.size} bye-lane(s)`);
 
       if (openPopupOnPanel && panelRec) {
         setTimeout(() => {
@@ -3212,50 +3216,131 @@
     function drawByeLaneCircuit(group) {
       circuitLayer.clearLayers();
       if (group.length < 2) return;
-
       const panelRec = group.find(r => r.kind === 'panel') || group[0];
-      const origin = L.latLng(panelRec.lat, panelRec.lng);
-      const lights = group.filter(r => r !== panelRec);
+      const panelPoint = [panelRec.lat, panelRec.lng];
 
-      const laneMap = new Map();
-      lights.forEach(l => {
-        const key = l.lane || 'Main Feeder';
-        if (!laneMap.has(key)) laneMap.set(key, []);
-        laneMap.get(key).push(l);
-      });
+      // Deduplicate coordinates for geometric line routing
+      const uniquePoints = [panelPoint];
+      const coordKey = pt => `${pt[0].toFixed(6)},${pt[1].toFixed(6)}`;
+      const seenCoords = new Set([coordKey(panelPoint)]);
 
-      laneMap.forEach(laneLights => {
-        const remaining = [...laneLights];
-        const path = [origin];
-        let curr = origin;
-
-        while (remaining.length > 0) {
-          let bestIdx = 0;
-          let bestDist = curr.distanceTo([remaining[0].lat, remaining[0].lng]);
-          for (let i = 1; i < remaining.length; i++) {
-            const d = curr.distanceTo([remaining[i].lat, remaining[i].lng]);
-            if (d < bestDist) { bestDist = d; bestIdx = i; }
-          }
-          const next = remaining.splice(bestIdx, 1)[0];
-          const nextPt = L.latLng(next.lat, next.lng);
-          path.push(nextPt);
-          curr = nextPt;
+      for (let i = 0; i < group.length; i++) {
+        const pt = [group[i].lat, group[i].lng];
+        const key = coordKey(pt);
+        if (!seenCoords.has(key)) {
+          seenCoords.add(key);
+          uniquePoints.push(pt);
         }
+      }
 
-        L.polyline(path, {
-          color: '#16a34a', weight: 6, opacity: 0.6, lineJoin: 'round', lineCap: 'round'
-        }).addTo(circuitLayer);
+      if (uniquePoints.length < 2) return;
 
-        L.polyline(path, {
-          color: '#facc15', weight: 3.5, opacity: 0.95, dashArray: '8, 8',
-          className: 'circuit-flow-line', lineJoin: 'round', lineCap: 'round'
-        }).addTo(circuitLayer);
+      const distanceSquared = (a, b) => {
+        const meanLat = (a[0] + b[0]) * 0.5 * Math.PI / 180;
+        return (a[0] - b[0]) ** 2 + ((a[1] - b[1]) * Math.cos(meanLat)) ** 2;
+      };
 
+      const drawRoute = path => {
+        if (path.length < 2) return;
+        // 1. Clean road casing line (no duplicate overlapping lines)
         L.polyline(path, {
-          color: '#ffffff', weight: 2, opacity: 0.9, dashArray: '4, 16',
-          className: 'circuit-electric-pulse', lineJoin: 'round', lineCap: 'round'
+          color: '#15803d', weight: 4.8, opacity: 0.85,
+          lineJoin: 'round', lineCap: 'round', interactive: false, renderer: circuitRenderer
         }).addTo(circuitLayer);
-      });
+        // 2. Single electric flow line animated OUTWARD from panel to all connected lights
+        L.polyline(path, {
+          color: '#fde047', weight: 2.6, opacity: 1,
+          dashArray: '10, 8', className: 'circuit-flow-line',
+          lineJoin: 'round', lineCap: 'round', interactive: false, renderer: circuitRenderer
+        }).addTo(circuitLayer);
+      };
+
+      // Build Minimum Spanning Tree (MST) across connected points to ensure
+      // exactly ONE clean, direct single line connecting adjacent lights along
+      // roads without overlapping parallel or looping lines.
+      const n = uniquePoints.length;
+      const inTree = new Array(n).fill(false);
+      inTree[0] = true;
+      const adj = Array.from({ length: n }, () => []);
+
+      for (let step = 0; step < n - 1; step++) {
+        let minD = Infinity, bestU = -1, bestV = -1;
+        for (let u = 0; u < n; u++) {
+          if (!inTree[u]) continue;
+          for (let v = 0; v < n; v++) {
+            if (inTree[v]) continue;
+            const d = distanceSquared(uniquePoints[u], uniquePoints[v]);
+            if (d < minD) {
+              minD = d;
+              bestU = u;
+              bestV = v;
+            }
+          }
+        }
+        if (bestV === -1) break;
+        inTree[bestV] = true;
+        adj[bestU].push(bestV);
+        adj[bestV].push(bestU);
+      }
+
+      // Compute tree depth (distance in hops from CCMS Panel at root 0)
+      // to ensure animation strictly flows OUTWARD from panel to all connected lights
+      const depth = new Array(n).fill(-1);
+      depth[0] = 0;
+      const q = [0];
+      while (q.length > 0) {
+        const u = q.shift();
+        for (let j = 0; j < adj[u].length; j++) {
+          const v = adj[u][j];
+          if (depth[v] === -1) {
+            depth[v] = depth[u] + 1;
+            q.push(v);
+          }
+        }
+      }
+
+      // Decompose tree into non-overlapping continuous line chains
+      const visitedEdges = new Set();
+      const edgeKey = (u, v) => (u < v ? `${u}:${v}` : `${v}:${u}`);
+      // The CCMS Panel (Node 0) is the power origin and MUST always be treated as a junction/root
+      // so all 2, 3, or more feeder lines connected to the panel originate directly at the panel
+      const isJunction = idx => idx === 0 || adj[idx].length !== 2;
+      const junctions = [0];
+      for (let i = 1; i < n; i++) {
+        if (isJunction(i)) junctions.push(i);
+      }
+
+      const chains = [];
+      for (const start of junctions) {
+        for (const nbr of adj[start]) {
+          const key = edgeKey(start, nbr);
+          if (visitedEdges.has(key)) continue;
+          visitedEdges.add(key);
+
+          const chain = [uniquePoints[start], uniquePoints[nbr]];
+          let prev = start, curr = nbr;
+
+          while (!isJunction(curr)) {
+            const nextNode = adj[curr][0] === prev ? adj[curr][1] : adj[curr][0];
+            const nextKey = edgeKey(curr, nextNode);
+            if (visitedEdges.has(nextKey)) break;
+            visitedEdges.add(nextKey);
+            chain.push(uniquePoints[nextNode]);
+            prev = curr;
+            curr = nextNode;
+          }
+
+          // Orient chain strictly from Panel (closer to root) OUTWARD to Lights (farther from root)
+          if (depth[start] > depth[curr]) {
+            chain.reverse();
+          }
+          chains.push(chain);
+        }
+      }
+
+      for (let i = 0; i < chains.length; i++) {
+        drawRoute(chains[i]);
+      }
     }
 
     // =========================================================================
