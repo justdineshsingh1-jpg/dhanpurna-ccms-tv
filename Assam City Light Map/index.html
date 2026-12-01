@@ -1231,10 +1231,10 @@
           <button type="button" class="mobile-sidebar-close" id="closeSidebarBtn" aria-label="Close filters">✕</button>
         </div>
         <div class="stats">
-          <div class="stat"><span class="stat-label">Filtered Assets</span><strong class="stat-value" id="statAssets">9,919</strong></div>
-          <div class="stat"><span class="stat-label">Total Lights</span><strong class="stat-value" id="statLights">9,512</strong></div>
-          <div class="stat"><span class="stat-label">Panels</span><strong class="stat-value orange" id="statPanels">118</strong></div>
-          <div class="stat"><span class="stat-label">Not Working</span><strong class="stat-value red" id="statFaults">364</strong></div>
+          <div class="stat"><span class="stat-label">Filtered Assets</span><strong class="stat-value" id="statAssets">—</strong></div>
+          <div class="stat"><span class="stat-label">Total Lights</span><strong class="stat-value" id="statLights">—</strong></div>
+          <div class="stat"><span class="stat-label">Panels</span><strong class="stat-value orange" id="statPanels">—</strong></div>
+          <div class="stat"><span class="stat-label">Not Working</span><strong class="stat-value red" id="statFaults">—</strong></div>
         </div>
 
         <div class="circuit-banner" id="circuitBanner">
@@ -1381,15 +1381,22 @@
     ];
     const DB_NAME = 'AssamStreetLightDB_MultiCity';
     const DB_STORE = 'datasets';
-    const DB_KEY = 'assam_cities_v9';
+    const DB_KEY = 'assam_cities_v10';
+    const AUTO_SYNC_INTERVAL_MS = 60000;
 
-    // Canonical totals across the 11 surveyed municipalities
+    // Canonical totals (used only as initial placeholder before live sheet loads)
     const CANONICAL_TOTAL_LIGHTS = 9512;
     const CANONICAL_TOTAL_PANELS = 118;
-    const CANONICAL_TOTAL_FAULTS = 364;
+    const CANONICAL_TOTAL_FAULTS = 46;
 
     const ASSAM_CENTER = [26.4, 93.1];
     const MAX_VIEWPORT_SVG_MARKERS = 3000;
+
+    let lastSyncedSignature = '';
+    let lastSyncCheckAt = 0;
+    let isFetchingSheet = false;
+    let isCustomUploadActive = false;
+    let autoSyncTimer = null;
 
     // Geographic Latitude & Longitude coordinates for each City / Municipality
     const cityLocations = {
@@ -1690,6 +1697,39 @@
       } catch (e) { return null; }
     }
 
+    function computeTextSignature(text) {
+      if (!text) return 'empty';
+      let h1 = 0x811c9dc5;
+      let h2 = 0x811c9dc5;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text.charCodeAt(i);
+        h1 ^= ch;
+        h1 = Math.imul(h1, 0x01000193);
+        if ((i & 3) === 0) {
+          h2 ^= ch;
+          h2 = Math.imul(h2, 0x01000193);
+        }
+      }
+      return `hash|${text.length}|${(h1 >>> 0).toString(36)}|${(h2 >>> 0).toString(36)}`;
+    }
+
+    function startAutoSyncLoop() {
+      if (autoSyncTimer) clearInterval(autoSyncTimer);
+      autoSyncTimer = setInterval(() => {
+        if (!document.hidden && !isCustomUploadActive && navigator.onLine !== false) {
+          autoFetchBundledCsv(null, { isBackgroundSync: true });
+        }
+      }, AUTO_SYNC_INTERVAL_MS);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !isCustomUploadActive && navigator.onLine !== false) {
+          if (Date.now() - lastSyncCheckAt > 15000) {
+            autoFetchBundledCsv(null, { isBackgroundSync: true });
+          }
+        }
+      });
+    }
+
     async function initApp() {
       buildLegend();
       initMap();
@@ -1711,6 +1751,8 @@
       const cached = await loadDatasetFromCache();
       if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
         allRecords = cached.records;
+        lastSyncedSignature = cached.signature || '';
+        isCustomUploadActive = !!cached.isCustomUpload;
         byId('uploadOverlay').classList.add('hidden');
         updateHeaderInfo(cached.fileName, allRecords.length, cached.savedAt);
         buildSearchCatalog();
@@ -1719,109 +1761,137 @@
       }
 
       if (!cached || !cached.isCustomUpload) {
-        await autoFetchBundledCsv(cached);
+        await autoFetchBundledCsv(cached, { isBackgroundSync: !!(cached && cached.records && cached.records.length > 0) });
       }
+      startAutoSyncLoop();
     }
 
-    async function autoFetchBundledCsv(existingCache = null) {
-      let csvUrl = null;
-      let remoteSig = '';
+    async function autoFetchBundledCsv(existingCache = null, options = {}) {
+      const { isBackgroundSync = false, forceReload = false } = (options && typeof options === 'object') ? options : {};
+      if (isFetchingSheet && !forceReload) return;
+      isFetchingSheet = true;
+      lastSyncCheckAt = Date.now();
+
+      let csvText = '';
       let isGoogleSheet = false;
+      let displayDownloadName = '';
+      let fallbackSig = '';
 
-      // 1. Check live Google Sheet first (Published link, then gviz fallback)
-      const sheetEndpoints = [
-        GOOGLE_SHEET_CSV_URL,
-        GOOGLE_SHEET_FALLBACK_URL
-      ];
-      for (const ep of sheetEndpoints) {
-        try {
-          const sheetRes = await fetch(ep, { method: 'HEAD', cache: 'no-cache' });
-          if (sheetRes.ok) {
-            csvUrl = ep;
-            isGoogleSheet = true;
-            remoteSig = `gsheet|${sheetRes.headers.get('content-length') || ''}|${sheetRes.headers.get('last-modified') || ''}|${sheetRes.headers.get('etag') || ''}`;
-            break;
-          }
-        } catch (_) {}
-      }
-
-      // 2. Fall back to bundled CSV files if Google Sheet is private or offline
-      if (!csvUrl) {
-        for (const candidate of PRIMARY_CSV_PATHS) {
+      try {
+        // 1. Always fetch live Google Sheet CSV directly with cache-buster (HEAD on Google Sheets returns content-length: 0)
+        const sheetEndpoints = [
+          GOOGLE_SHEET_CSV_URL,
+          GOOGLE_SHEET_FALLBACK_URL
+        ];
+        for (const ep of sheetEndpoints) {
           try {
-            const headRes = await fetch(candidate, { method: 'HEAD', cache: 'no-cache' });
-            if (headRes.ok) {
-              csvUrl = candidate;
-              remoteSig = `${candidate}|${headRes.headers.get('etag') || ''}|${headRes.headers.get('last-modified') || ''}|${headRes.headers.get('content-length') || ''}`;
-              break;
+            const bustUrl = `${ep}${ep.includes('?') ? '&' : '?'}_ts=${Date.now()}`;
+            const res = await fetch(bustUrl, { cache: 'no-store' });
+            if (res.ok) {
+              const txt = await res.text();
+              if (txt && txt.length > 100 && !/^\s*</.test(txt)) {
+                csvText = txt;
+                isGoogleSheet = true;
+                displayDownloadName = `Google Sheet (${LIVE_GOOGLE_SHEET.sheet})`;
+                break;
+              }
             }
           } catch (_) {}
         }
-      }
 
-      if (!csvUrl) {
-        if (!existingCache || existingCache.records.length === 0) {
-          showManualUploadPrompt('Place "Multiple City(Outside Guwahati).csv" or "data.csv" in the folder, or select a file below.');
-        }
-        return;
-      }
-
-      if (existingCache && !existingCache.isCustomUpload && existingCache.signature === remoteSig && existingCache.records.length > 0) {
-        return; // Cache is already up to date
-      }
-
-      const displayDownloadName = isGoogleSheet ? `Google Sheet (${LIVE_GOOGLE_SHEET.sheet})` : csvUrl.replace(/^\.\//, '');
-      if (!existingCache) {
-        byId('uploadOverlay').classList.remove('hidden');
-        byId('progressBar').style.display = 'block';
-        byId('progressFill').style.width = '35%';
-        byId('uploadStatusText').textContent = `Downloading ${displayDownloadName}…`;
-      }
-
-      try {
-        const res = await fetch(`${csvUrl}${csvUrl.includes('?') ? '&' : '?'}v=${Date.now()}`);
-        if (!res.ok) throw new Error('Could not download data feed');
-        const csvText = await res.text();
-
-        byId('progressFill').style.width = '75%';
-        byId('uploadStatusText').textContent = 'Indexing 11 municipalities & circuits…';
-
-        Papa.parse(csvText, {
-          header: true,
-          skipEmptyLines: true,
-          complete: async results => {
-            const parsed = normalizeCsvRows(results.data || []);
-            if (parsed.length === 0) {
-              showManualUploadPrompt('Data feed has no valid coordinates.');
-              return;
-            }
-
-            allRecords = parsed;
-            const nowStr = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-
-            await saveDatasetToCache({
-              fileName: displayDownloadName,
-              savedAt: nowStr,
-              signature: remoteSig,
-              isCustomUpload: false,
-              records: allRecords
-            });
-
-            byId('uploadOverlay').classList.add('hidden');
-            updateHeaderInfo(displayDownloadName, allRecords.length, nowStr);
-            clearActiveCircuit(false);
-            buildSearchCatalog();
-            buildCityControls();
-            applyFilters(true);
-            showToast(isGoogleSheet
-              ? `⚡ Live synced ${allRecords.length.toLocaleString()} assets from Google Sheet`
-              : `✅ Loaded ${allRecords.length.toLocaleString()} assets across 11 Assam cities`);
+        // 2. Fall back to bundled CSV files only if Google Sheet is unreachable
+        if (!csvText) {
+          for (const candidate of PRIMARY_CSV_PATHS) {
+            try {
+              const res = await fetch(`${candidate}?_ts=${Date.now()}`, { cache: 'no-store' });
+              if (res.ok) {
+                const txt = await res.text();
+                if (txt && txt.length > 100 && !/^\s*</.test(txt)) {
+                  csvText = txt;
+                  displayDownloadName = candidate.replace(/^\.\//, '');
+                  fallbackSig = `${candidate}|${res.headers.get('etag') || ''}|${res.headers.get('last-modified') || ''}|${txt.length}`;
+                  break;
+                }
+              }
+            } catch (_) {}
           }
+        }
+
+        if (!csvText) {
+          if (!allRecords.length && (!existingCache || existingCache.records.length === 0)) {
+            showManualUploadPrompt('Could not load live Google Sheet or bundled CSV. Select your file manually below.');
+          }
+          return;
+        }
+
+        const contentSig = computeTextSignature(csvText) + (fallbackSig ? `|${fallbackSig}` : '');
+        const activeSig = lastSyncedSignature || (existingCache && !existingCache.isCustomUpload ? existingCache.signature : '');
+
+        if (!forceReload && allRecords.length > 0 && activeSig && activeSig === contentSig) {
+          const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          if (isGoogleSheet) updateHeaderInfo(displayDownloadName, allRecords.length, nowStr);
+          return; // Actual spreadsheet content is unchanged
+        }
+
+        if (!allRecords.length && !existingCache) {
+          byId('uploadOverlay').classList.remove('hidden');
+          byId('progressBar').style.display = 'block';
+          byId('progressFill').style.width = '75%';
+          byId('uploadStatusText').textContent = 'Indexing 11 municipalities & circuits…';
+        }
+
+        await new Promise(resolve => {
+          Papa.parse(csvText, {
+            header: true,
+            skipEmptyLines: true,
+            complete: async results => {
+              const parsed = normalizeCsvRows(results.data || []);
+              if (parsed.length === 0) {
+                if (!allRecords.length) {
+                  showManualUploadPrompt('Data feed has no valid coordinates.');
+                }
+                resolve();
+                return;
+              }
+
+              const hadRecords = allRecords.length > 0;
+              allRecords = parsed;
+              lastSyncedSignature = contentSig;
+              isCustomUploadActive = false;
+              const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+              await saveDatasetToCache({
+                fileName: displayDownloadName,
+                savedAt: nowStr,
+                signature: contentSig,
+                isCustomUpload: false,
+                records: allRecords
+              });
+
+              byId('uploadOverlay').classList.add('hidden');
+              updateHeaderInfo(displayDownloadName, allRecords.length, nowStr);
+              if (!isBackgroundSync) {
+                clearActiveCircuit(false);
+              }
+              buildSearchCatalog();
+              buildCityControls();
+              applyFilters(!hadRecords || !isBackgroundSync);
+
+              if (!isBackgroundSync || hadRecords) {
+                showToast(isGoogleSheet
+                  ? `⚡ Live synced ${allRecords.length.toLocaleString()} assets from Google Sheet`
+                  : `✅ Loaded ${allRecords.length.toLocaleString()} assets across 11 Assam cities`);
+              }
+              resolve();
+            }
+          });
         });
       } catch (err) {
-        if (!existingCache || existingCache.records.length === 0) {
+        if (!allRecords.length && (!existingCache || existingCache.records.length === 0)) {
           showManualUploadPrompt('Could not auto-load data feed. Select your file manually below.');
         }
+      } finally {
+        isFetchingSheet = false;
       }
     }
 
@@ -1836,9 +1906,10 @@
 
     function updateHeaderInfo(fileName, count, savedAt) {
       const isSheet = String(fileName).toLowerCase().includes('google sheet');
+      const timeBadge = savedAt ? ` · Synced ${esc(savedAt)}` : '';
       byId('fileMetaLabel').innerHTML = isSheet
-        ? `<span style="color:#16a34a;font-weight:700;">🟢 Live Google Sheet</span> · ${count.toLocaleString()} assets`
-        : `${fileName} · ${count.toLocaleString()} assets`;
+        ? `<span style="color:#16a34a;font-weight:700;">🟢 Live Google Sheet</span> · ${count.toLocaleString()} assets${timeBadge}`
+        : `${esc(fileName)} · ${count.toLocaleString()} assets${timeBadge}`;
     }
 
     // =========================================================================
@@ -2798,12 +2869,13 @@
 
       // 2. Faulty / Not Working Lights ("show faulty lights", "not working", "kharab light", "bandh batti")
       if (/\b(?:faulty|not working|inactive|dead|kharab|bandh)\b/i.test(lower)) {
+        const liveFaultCount = allRecords.reduce((acc, r) => acc + (r.stState === 'faulty' ? 1 : 0), 0);
         return {
           type: 'faulty',
           score: 95,
           title: 'Faulty Lights',
-          speech: `Showing ${CANONICAL_TOTAL_FAULTS} not working lights.`,
-          answer: `Showing <strong>${CANONICAL_TOTAL_FAULTS}</strong> not working lights across Assam.`
+          speech: `Showing ${liveFaultCount} not working lights.`,
+          answer: `Showing <strong>${liveFaultCount}</strong> not working lights across Assam.`
         };
       }
 
@@ -2983,11 +3055,12 @@
         byId('clearRoadSearch').style.display = 'none';
         activeLegendFilter = '';
         showPanelMarkers = true;
+        isCustomUploadActive = false;
         if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
         clearActiveCircuit(false);
         applyFilters(true);
         showToast('↻ Syncing latest data from Google Sheet…');
-        await autoFetchBundledCsv(null);
+        await autoFetchBundledCsv(null, { forceReload: true, isBackgroundSync: false });
       });
 
       // Panel Marker Checkbox Toggle
@@ -3306,7 +3379,8 @@
           }
 
           allRecords = parsed;
-          const nowStr = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+          isCustomUploadActive = true;
+          const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
           await saveDatasetToCache({
             fileName: file.name,
@@ -3330,6 +3404,7 @@
     // 10. FILTERING & ZERO-HANG VIEWPORT RENDERING
     // =========================================================================
     function buildCityControls() {
+      const prevCity = byId('citySelect') ? byId('citySelect').value : '';
       const lightCounts = new Map();
       const assetCounts = new Map();
       let totalAllLights = 0;
@@ -3356,11 +3431,16 @@
           return `<option value="${esc(c)}">${esc(c.replace('-', ' '))} (${lCnt.toLocaleString()} lights)</option>`;
         }).join('');
 
+      if (prevCity && cities.includes(prevCity)) {
+        byId('citySelect').value = prevCity;
+      }
+
+      const activeCity = byId('citySelect').value || '';
       const chips = cities.filter(c => c !== 'Unassigned');
-      byId('cityChips').innerHTML = `<button class="city-chip active" type="button" data-city=""><span>All Cities</span> <span class="city-chip-cnt">(${displayTotalLights.toLocaleString()})</span></button>` +
+      byId('cityChips').innerHTML = `<button class="city-chip${activeCity === '' ? ' active' : ''}" type="button" data-city=""><span>All Cities</span> <span class="city-chip-cnt">(${displayTotalLights.toLocaleString()})</span></button>` +
         chips.map(c => {
           const lCnt = lightCounts.get(c) || 0;
-          return `<button class="city-chip" type="button" data-city="${esc(c)}"><span>${esc(c.replace('-', ' '))}</span> <span class="city-chip-cnt">(${lCnt.toLocaleString()})</span></button>`;
+          return `<button class="city-chip${activeCity === c ? ' active' : ''}" type="button" data-city="${esc(c)}"><span>${esc(c.replace('-', ' '))}</span> <span class="city-chip-cnt">(${lCnt.toLocaleString()})</span></button>`;
         }).join('');
     }
 
@@ -3899,11 +3979,10 @@
         if (r.stState === 'faulty') faults++;
       }
 
-      // Exact Canonical count logic when viewing all
-      const isUnfiltered = rows.length === allRecords.length && allRecords.length > 0;
-      const displayLights = isUnfiltered ? CANONICAL_TOTAL_LIGHTS : lights;
-      const displayPanels = isUnfiltered ? CANONICAL_TOTAL_PANELS : panels;
-      const displayFaults = isUnfiltered ? CANONICAL_TOTAL_FAULTS : faults;
+      // Use real live counts from loaded sheet/records (no stale hardcoded overrides)
+      const displayLights = lights;
+      const displayPanels = panels;
+      const displayFaults = faults;
 
       if (byId('statAssets')) byId('statAssets').textContent = rows.length.toLocaleString();
       if (byId('statLights')) byId('statLights').textContent = displayLights.toLocaleString();
