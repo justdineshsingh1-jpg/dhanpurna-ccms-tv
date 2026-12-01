@@ -1512,13 +1512,26 @@
         }
       }
 
-      if (matchedCities.length === 0 && matchedPanels.length === 0 && matchedRoads.length === 0 && matchedWards.length === 0) {
+      const isQ = typeof isGuwahatiAnalyticalQuestion === 'function' && isGuwahatiAnalyticalQuestion(query);
+
+      if (matchedCities.length === 0 && matchedPanels.length === 0 && matchedRoads.length === 0 && matchedWards.length === 0 && !isQ) {
         dropdown.innerHTML = `<div class="dropdown-empty">No matching city, panel, road, or ward for "${esc(rawVal)}"</div>`;
         dropdown.classList.add('show');
         return;
       }
 
       let html = '';
+
+      if (isQ) {
+        html += `<div class="dropdown-header">Smart Analytics Assistant</div>
+          <button type="button" class="dropdown-item" data-type="ask" data-val="${esc(rawVal)}">
+            <div class="item-main">
+              <span class="item-title">🤖 Answer: "${esc(rawVal)}"</span>
+              <span class="item-sub">Press Enter or click for live data insight</span>
+            </div>
+            <span class="item-badge">Ask AI</span>
+          </button>`;
+      }
 
       // Prioritize Wards when specifically searching for Ward
       if (matchedWards.length > 0) {
@@ -1593,7 +1606,14 @@
       byId('searchInput').value = val;
       byId('clearSearch').style.display = 'block';
 
-      if (type === 'city') {
+      if (type === 'ask') {
+        clearTimeout(searchTimer);
+        const result = processVoiceQuery(val);
+        if (result && result.type !== 'not_found') {
+          executeGuwahatiQueryResult(result, val);
+        }
+        return;
+      } else if (type === 'city') {
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
         byId('citySelect').value = val;
@@ -1759,6 +1779,11 @@
 
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
+          const trimmedLower = val.trim().toLowerCase();
+          if (typeof isGuwahatiAnalyticalQuestion === 'function' && isGuwahatiAnalyticalQuestion(trimmedLower)) {
+            return;
+          }
+
           // Check Ward query in English, Hindi, Assamese e.g. "Ward 11", "Ward No 11", "वार्ड 11", "ৱাৰ্ড ১১"
           const wardNum = parseWardQuery(val);
           if (wardNum !== null) {
@@ -1795,20 +1820,7 @@
           if (val && /(?:how many|how light|panel\s*\d+|total|lights?\s+(?:in|at|near|on))/i.test(val)) {
             const res = processVoiceQuery(val);
             if (res && res.type !== 'not_found' && res.type !== 'search') {
-              let actionBtns = '';
-              if (res.type === 'panel') {
-                actionBtns += `<button class="voice-action-btn primary" type="button" id="voiceBtnTrace">⚡ Trace Feeder</button>`;
-              } else if (res.type === 'road' || res.type === 'area') {
-                actionBtns += `<button class="voice-action-btn primary" type="button" id="voiceBtnZoom">📍 Focus Map</button>`;
-              }
-              actionBtns += `<button class="voice-action-btn" type="button" id="voiceBtnSpeak">🔊 Listen</button>`;
-              showVoiceAnswer(`💬 Instant Answer`, res.answer, actionBtns, 12000);
-              const traceBtn = byId('voiceBtnTrace');
-              if (traceBtn && res.panelKey) traceBtn.addEventListener('click', () => activatePanelCircuit(res.panelKey, true));
-              const zoomBtn = byId('voiceBtnZoom');
-              if (zoomBtn) zoomBtn.addEventListener('click', () => applyFilters(true));
-              const speakBtn = byId('voiceBtnSpeak');
-              if (speakBtn) speakBtn.addEventListener('click', () => speakText(res.speech));
+              executeGuwahatiQueryResult(res, val, false);
             }
           }
         }, 220);
@@ -1849,40 +1861,7 @@
             searchDropdown.classList.remove('show');
             const result = processVoiceQuery(text);
             if (result && result.type !== 'not_found') {
-              let actionBtns = '';
-              if (result.type === 'panel') {
-                actionBtns += `<button class="voice-action-btn primary" type="button" id="voiceBtnTrace">⚡ Trace Feeder</button>`;
-              } else if (result.type === 'road' || result.type === 'area' || result.type === 'search') {
-                actionBtns += `<button class="voice-action-btn primary" type="button" id="voiceBtnZoom">📍 Focus Map</button>`;
-              }
-              actionBtns += `<button class="voice-action-btn" type="button" id="voiceBtnSpeak">🔊 Listen</button>`;
-
-              showVoiceAnswer(`💬 Search: "${esc(text)}"`, result.answer, actionBtns, 14000);
-
-              if (result.action === 'activate_panel') {
-                activatePanelCircuit(result.panelKey, true);
-              } else if (result.action === 'filter_road' || result.action === 'filter_search') {
-                clearActiveCircuit(false);
-                applyFilters(true);
-              } else if (result.action === 'filter_phase') {
-                if (byId('phaseSelect')) byId('phaseSelect').value = result.phase;
-                clearActiveCircuit(false);
-                applyFilters(true);
-              } else if (result.action === 'filter_ward') {
-                if (byId('wardSelect')) byId('wardSelect').value = result.ward;
-                clearActiveCircuit(false);
-                applyFilters(true);
-              } else if (result.action === 'show_all') {
-                resetAllFilters(false);
-                applyFilters(true);
-              }
-
-              const traceBtn = byId('voiceBtnTrace');
-              if (traceBtn && result.panelKey) traceBtn.addEventListener('click', () => activatePanelCircuit(result.panelKey, true));
-              const zoomBtn = byId('voiceBtnZoom');
-              if (zoomBtn) zoomBtn.addEventListener('click', () => applyFilters(true));
-              const speakBtn = byId('voiceBtnSpeak');
-              if (speakBtn) speakBtn.addEventListener('click', () => speakText(result.speech));
+              executeGuwahatiQueryResult(result, text, true);
             } else {
               clearActiveCircuit(false);
               applyFilters(true);
@@ -2204,10 +2183,345 @@
       return (longer.length - levenshteinDist(longer, shorter)) / parseFloat(longer.length);
     }
 
+    function isGuwahatiAnalyticalQuestion(lower) {
+      if (!lower) return false;
+      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|sabse|kis ward|kitne|kitna|kaun)\b/i.test(lower)
+        || /\?$/.test(lower);
+    }
+
+    function computeGuwahatiAnalytics() {
+      const wardsMap = new Map();
+      const panelsMap = new Map();
+      const roadsMap = new Map();
+      const phasesMap = new Map();
+      const contractorsMap = new Map();
+      const polesMap = new Map();
+      let totalLights = 0, totalWorking = 0, totalFaulty = 0, totalPanels = 0;
+
+      for (let i = 0; i < allRecords.length; i++) {
+        const r = allRecords[i];
+        const wKey = r.ward && !['unknown', 'not found', 'not specified'].includes(r.ward.toLowerCase().trim()) ? r.ward.trim() : null;
+        if (wKey && !wardsMap.has(wKey)) wardsMap.set(wKey, { ward: wKey, lights: 0, working: 0, faulty: 0, panels: 0 });
+        const ws = wKey ? wardsMap.get(wKey) : null;
+
+        if (r.kind === 'panel') {
+          totalPanels++;
+          if (ws) ws.panels++;
+        } else if (r.kind !== 'pole') {
+          totalLights++;
+          if (ws) ws.lights++;
+          if (r.stState === 'working') { totalWorking++; if (ws) ws.working++; }
+        }
+        if (r.stState === 'faulty') {
+          totalFaulty++;
+          if (ws) ws.faulty++;
+        }
+
+        if (r.panelKey && r.panel && r.panel !== 'Panel not specified') {
+          if (!panelsMap.has(r.panelKey)) panelsMap.set(r.panelKey, { key: r.panelKey, label: r.panel, ward: wKey || '', lane: r.lane, lights: 0, faulty: 0 });
+          const ps = panelsMap.get(r.panelKey);
+          if (r.kind !== 'panel' && r.kind !== 'pole') ps.lights++;
+          if (r.stState === 'faulty') ps.faulty++;
+        }
+
+        if (r.lane && r.lane !== 'Lane not specified') {
+          const rk = r.lane;
+          if (!roadsMap.has(rk)) roadsMap.set(rk, { label: r.lane, lights: 0, faulty: 0 });
+          const rs = roadsMap.get(rk);
+          if (r.kind !== 'panel' && r.kind !== 'pole') rs.lights++;
+          if (r.stState === 'faulty') rs.faulty++;
+        }
+
+        if (r.phase && !['unknown', 'not specified'].includes(r.phase.toLowerCase().trim())) {
+          const pk = r.phase.trim();
+          if (!phasesMap.has(pk)) phasesMap.set(pk, { phase: pk, lights: 0, faulty: 0 });
+          const ph = phasesMap.get(pk);
+          if (r.kind !== 'panel' && r.kind !== 'pole') ph.lights++;
+          if (r.stState === 'faulty') ph.faulty++;
+        }
+
+        if (r.contractor) {
+          const ck = r.contractor.trim();
+          if (!contractorsMap.has(ck)) contractorsMap.set(ck, { name: ck, lights: 0, faulty: 0, panels: 0 });
+          const cObj = contractorsMap.get(ck);
+          if (r.kind === 'panel') cObj.panels++;
+          else if (r.kind !== 'pole') cObj.lights++;
+          if (r.stState === 'faulty') cObj.faulty++;
+        }
+
+        if (r.pole) {
+          const po = r.pole.trim();
+          polesMap.set(po, (polesMap.get(po) || 0) + 1);
+        }
+      }
+
+      const wardList = Array.from(wardsMap.values()).map(w => ({
+        ...w,
+        uptimePct: w.lights > 0 ? ((w.lights - w.faulty) / w.lights) * 100 : 100
+      }));
+
+      return {
+        totalLights, totalWorking, totalFaulty, totalPanels,
+        uptimePct: totalLights > 0 ? ((totalLights - totalFaulty) / totalLights) * 100 : 100,
+        wardList,
+        panelList: Array.from(panelsMap.values()),
+        roadList: Array.from(roadsMap.values()),
+        phaseList: Array.from(phasesMap.values()),
+        contractorList: Array.from(contractorsMap.values()),
+        poleList: Array.from(polesMap.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
+      };
+    }
+
+    function answerGuwahatiAnalyticsQuestion(raw) {
+      if (!allRecords || allRecords.length === 0) return null;
+      const lower = normalizePhonetics(raw || '').toLowerCase().replace(/[?,.!]+$/, '').trim();
+      if (!isGuwahatiAnalyticalQuestion(lower)) return null;
+
+      const stats = computeGuwahatiAnalytics();
+      const isLowest = /\b(?:lowest|minimum|min|least|fewest|smallest|kam|sabse kam)\b/i.test(lower);
+      const isFaultIntent = /\b(?:faulty|fault|faults|not working|broken|off|inactive|dead|kharab|bandh|issue|issues|problem)\b/i.test(lower);
+      const isPanelIntent = /\b(?:panel|panels|ccms)\b/i.test(lower);
+      const isRoadIntent = /\b(?:road|roads|lane|lanes|bye lane|street)\b/i.test(lower);
+      const isWardIntent = /\b(?:ward|wards|वार्ड|ৱাৰ্ড)\b/i.test(lower);
+      const isPhaseIntent = /\b(?:phase|phases)\b/i.test(lower);
+      const isContractorIntent = /\b(?:contractor|contractors|contactor|vendor|agency)\b/i.test(lower);
+      const isPoleIntent = /\b(?:pole|poles|gi|rcc|octagonal)\b/i.test(lower);
+
+      // 1. Specific Ward question ("How many not working lights in Ward 23?", "Ward 12 summary")
+      const wardNum = parseWardQuery(raw) || parseWardQuery(lower);
+      if (wardNum !== null) {
+        const ws = stats.wardList.find(w => w.ward === String(wardNum));
+        if (ws) {
+          const pctStr = ws.uptimePct.toFixed(1);
+          if (isFaultIntent) {
+            return {
+              type: 'analytics', score: 142, title: `Ward ${ws.ward} · Not Working`,
+              action: 'filter_combo', status: 'faulty', ward: ws.ward,
+              speech: `Ward ${ws.ward} has ${ws.faulty} not working lights out of ${ws.lights}.`,
+              answer: `⚠️ <strong>Ward ${esc(ws.ward)}</strong> has <strong>${ws.faulty.toLocaleString()}</strong> not working light${ws.faulty === 1 ? '' : 's'} out of <strong>${ws.lights.toLocaleString()}</strong> (${pctStr}% working).`
+            };
+          }
+          if (isPanelIntent) {
+            return {
+              type: 'analytics', score: 142, title: `Ward ${ws.ward} · Panels`,
+              action: 'filter_ward', ward: ws.ward,
+              speech: `Ward ${ws.ward} has ${ws.panels} CCMS panels serving ${ws.lights} lights.`,
+              answer: `🅿️ <strong>Ward ${esc(ws.ward)}</strong> has <strong>${ws.panels}</strong> CCMS panels managing <strong>${ws.lights.toLocaleString()}</strong> lights.`
+            };
+          }
+          return {
+            type: 'analytics', score: 142, title: `Ward ${ws.ward} Summary`,
+            action: 'filter_ward', ward: ws.ward,
+            speech: `Ward ${ws.ward} has ${ws.lights} lights, ${ws.panels} panels, and ${ws.faulty} not working lights.`,
+            answer: `🏛️ <strong>Ward ${esc(ws.ward)} Live Summary:</strong><br>• 💡 Lights: <strong>${ws.lights.toLocaleString()}</strong> (${pctStr}% working)<br>• 🅿️ Panels: <strong>${ws.panels}</strong> · ⚠️ Not Working: <strong>${ws.faulty}</strong>`
+          };
+        }
+      }
+
+      // 2. Which Ward has highest/lowest not working lights or total lights or panels?
+      if (isWardIntent) {
+        if (/\b(?:zero|no|0|100%|cleanest|all working)\b/i.test(lower) && isFaultIntent) {
+          const zeroWards = stats.wardList.filter(w => w.faulty === 0).sort((a, b) => b.lights - a.lights);
+          if (zeroWards.length > 0) {
+            return {
+              type: 'analytics', score: 142, title: 'Zero Fault Wards',
+              action: 'filter_ward', ward: zeroWards[0].ward,
+              speech: `${zeroWards.length} wards have zero not working lights. Top is Ward ${zeroWards[0].ward} with ${zeroWards[0].lights} lights.`,
+              answer: `✅ <strong>${zeroWards.length} Wards have ZERO Not Working lights:</strong><br>${zeroWards.slice(0, 6).map(w => `• Ward ${esc(w.ward)} (${w.lights.toLocaleString()} lights)`).join('<br>')}${zeroWards.length > 6 ? `<br>…and ${zeroWards.length - 6} more wards` : ''}`
+            };
+          }
+        }
+        if (isFaultIntent) {
+          const sorted = [...stats.wardList].sort((a, b) => isLowest ? (a.faulty - b.faulty || b.lights - a.lights) : (b.faulty - a.faulty || b.lights - a.lights));
+          const top = sorted[0];
+          const rows = sorted.slice(0, 5).map((w, i) => `${i + 1}. <strong>Ward ${esc(w.ward)}</strong>: <span style="color:#dc2626">${w.faulty} not working</span> (${w.lights.toLocaleString()} lights)`).join('<br>');
+          return {
+            type: 'analytics', score: 145, title: isLowest ? 'Fewest Faults Ward' : 'Highest Faults Ward',
+            action: isLowest ? 'filter_ward' : 'filter_combo', status: 'faulty', ward: top.ward,
+            speech: `Ward ${top.ward} has the ${isLowest ? 'fewest' : 'highest number of'} not working lights with ${top.faulty} out of ${top.lights}.`,
+            answer: `⚠️ <strong>${isLowest ? 'Wards with Fewest Faults' : 'Wards with Highest Not Working Lights'}:</strong><br>${rows}`
+          };
+        }
+        if (isPanelIntent) {
+          const sorted = [...stats.wardList].sort((a, b) => isLowest ? a.panels - b.panels : b.panels - a.panels);
+          const top = sorted[0];
+          const rows = sorted.slice(0, 5).map((w, i) => `${i + 1}. <strong>Ward ${esc(w.ward)}</strong>: ${w.panels} panels (${w.lights.toLocaleString()} lights)`).join('<br>');
+          return {
+            type: 'analytics', score: 145, title: isLowest ? 'Fewest Panels Ward' : 'Highest Panels Ward',
+            action: 'filter_ward', ward: top.ward,
+            speech: `Ward ${top.ward} has the ${isLowest ? 'fewest' : 'highest number of'} panels with ${top.panels} panels.`,
+            answer: `🅿️ <strong>${isLowest ? 'Wards with Fewest Panels' : 'Wards with Most Panels'}:</strong><br>${rows}`
+          };
+        }
+        const sorted = [...stats.wardList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
+        if (sorted.length > 0) {
+          const top = sorted[0];
+          const rows = sorted.slice(0, 5).map((w, i) => `${i + 1}. <strong>Ward ${esc(w.ward)}</strong>: ${w.lights.toLocaleString()} lights (${w.panels}P, ${w.faulty} faulty)`).join('<br>');
+          return {
+            type: 'analytics', score: 145, title: isLowest ? 'Lowest Lights Ward' : 'Highest Lights Ward',
+            action: 'filter_ward', ward: top.ward,
+            speech: `Ward ${top.ward} has the ${isLowest ? 'lowest' : 'highest'} number of lights with ${top.lights} street lights.`,
+            answer: `🏆 <strong>${isLowest ? 'Wards with Fewest Lights' : 'Wards with Highest Lights'}:</strong><br>${rows}`
+          };
+        }
+      }
+
+      // 3. Highest/Lowest Panel
+      if (isPanelIntent && !/\bhow many\s+total\s+panels\b/i.test(lower)) {
+        const sorted = isFaultIntent
+          ? [...stats.panelList].sort((a, b) => b.faulty - a.faulty || b.lights - a.lights)
+          : [...stats.panelList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
+        if (sorted.length > 0) {
+          const top = sorted[0];
+          const rows = sorted.slice(0, 3).map((p, i) => `${i + 1}. <strong>${esc(p.label)}</strong>: ${isFaultIntent ? p.faulty + ' not working' : p.lights + ' lights'}`).join('<br>');
+          return {
+            type: 'analytics', score: 140, title: isFaultIntent ? 'Panel Most Faults' : (isLowest ? 'Smallest Panel' : 'Largest Panel'),
+            action: 'activate_panel', panelKey: top.key, panelLabel: top.label,
+            speech: `${top.label} has ${isFaultIntent ? top.faulty + ' not working lights' : top.lights + ' lights connected'}.`,
+            answer: `⚡ <strong>${isFaultIntent ? 'Panels with Most Faults' : 'Top Panels by Connected Lights'}:</strong><br>${rows}`
+          };
+        }
+      }
+
+      // 4. Top Road
+      if (isRoadIntent && !/\bin\b/i.test(lower)) {
+        const sorted = isFaultIntent
+          ? [...stats.roadList].sort((a, b) => b.faulty - a.faulty || b.lights - a.lights)
+          : [...stats.roadList].sort((a, b) => b.lights - a.lights);
+        if (sorted.length > 0) {
+          const top = sorted[0];
+          const rows = sorted.slice(0, 4).map((r, i) => `${i + 1}. <strong>${esc(r.label)}</strong>: ${isFaultIntent ? r.faulty + ' not working' : r.lights + ' lights'}`).join('<br>');
+          return {
+            type: 'analytics', score: 138, title: isFaultIntent ? 'Road Most Faults' : 'Top Road by Lights',
+            action: 'filter_road', searchTerm: top.label, roadLabel: top.label,
+            speech: `${top.label} ranks first with ${isFaultIntent ? top.faulty + ' not working lights' : top.lights + ' lights'}.`,
+            answer: `🛣️ <strong>${isFaultIntent ? 'Roads with Most Faults' : 'Top Roads by Light Count'}:</strong><br>${rows}`
+          };
+        }
+      }
+
+      // 5. Phase Breakdown
+      if (isPhaseIntent && /\b(?:summary|breakdown|comparison|highest|most|which|all)\b/i.test(lower)) {
+        const sorted = [...stats.phaseList].sort((a, b) => b.lights - a.lights);
+        const rows = sorted.map((p, i) => `${i + 1}. <strong>${esc(p.phase)}</strong>: ${p.lights.toLocaleString()} lights (${p.faulty} faulty)`).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Phase Summary',
+          action: 'none',
+          speech: sorted.length ? `${sorted[0].phase} has the highest lights with ${sorted[0].lights}.` : 'No phase data found.',
+          answer: `🏷️ <strong>Guwahati Phase Breakdown:</strong><br>${rows}`
+        };
+      }
+
+      // 6. Contractor / Pole Breakdown
+      if (isContractorIntent) {
+        const sorted = [...stats.contractorList].sort((a, b) => b.lights - a.lights);
+        const top = sorted[0];
+        const rows = sorted.slice(0, 4).map((c, i) => `${i + 1}. <strong>${esc(c.name)}</strong>: ${c.lights.toLocaleString()} lights (${c.faulty} faulty)`).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Contractor Analytics',
+          action: 'none',
+          speech: top ? `${top.name} manages the most lights with ${top.lights}.` : 'No contractor data.',
+          answer: `👷 <strong>Contractors Ranked by Lights:</strong><br>${rows}`
+        };
+      }
+      if (isPoleIntent) {
+        const top = stats.poleList[0];
+        const rows = stats.poleList.slice(0, 5).map(p => `• <strong>${esc(p.name)}</strong>: ${p.count.toLocaleString()}`).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Pole Type Breakdown',
+          action: 'none',
+          speech: top ? `Most common pole type is ${top.name} with ${top.count}.` : 'No pole data.',
+          answer: `🏗️ <strong>Guwahati Pole Breakdown:</strong><br>${rows}`
+        };
+      }
+
+      // 7. Overall Working % / Network Summary
+      if (/\b(?:working percentage|uptime|health|summary|overview|how many not working|fault percentage)\b/i.test(lower)) {
+        return {
+          type: 'analytics', score: 135, title: 'Guwahati Live Summary',
+          action: isFaultIntent ? 'filter_combo' : 'show_all', status: 'faulty', ward: 'all',
+          speech: `Guwahati has ${stats.totalLights} total lights, ${stats.totalPanels} panels, and ${stats.totalFaulty} not working lights. Overall uptime is ${stats.uptimePct.toFixed(1)} percent.`,
+          answer: `📈 <strong>Guwahati Live Summary:</strong><br>• 💡 Lights: <strong>${stats.totalLights.toLocaleString()}</strong> (<strong>${stats.uptimePct.toFixed(1)}%</strong> working)<br>• 🅿️ Panels: <strong>${stats.totalPanels}</strong> · ⚠️ Not Working: <strong style="color:#dc2626">${stats.totalFaulty.toLocaleString()}</strong>`
+        };
+      }
+
+      return null;
+    }
+
+    function executeGuwahatiQueryResult(result, rawText = '', shouldSpeak = true) {
+      if (!result) return;
+      let actionBtns = '';
+      if (result.type === 'panel' || result.action === 'activate_panel') {
+        actionBtns += '<button class="voice-action-btn primary" type="button" id="voiceBtnTrace">⚡ Trace Feeder</button>';
+      } else if (result.type === 'road' || result.type === 'area' || result.type === 'search' || result.type === 'ward' || result.type === 'phase' || result.type === 'analytics') {
+        actionBtns += '<button class="voice-action-btn primary" type="button" id="voiceBtnZoom">📍 Focus Map</button>';
+      } else if (result.type === 'light') {
+        actionBtns += '<button class="voice-action-btn primary" type="button" id="voiceBtnZoom">📍 Zoom Light</button>';
+      }
+      actionBtns += '<button class="voice-action-btn" type="button" id="voiceBtnSpeak">🔊 Listen</button>';
+
+      showVoiceAnswer('success', '✅ ' + (result.title || 'Found'), rawText || result.rawQuery || '', result.answer, actionBtns, 14000);
+
+      if (result.action === 'activate_panel') {
+        byId('searchInput').value = result.panelLabel || ('Panel ' + (result.panelNum || ''));
+        byId('clearSearch').style.display = 'block';
+        activatePanelCircuit(result.panelKey, true);
+      } else if (result.action === 'locate_light') {
+        byId('searchInput').value = result.title;
+        byId('clearSearch').style.display = 'block';
+        locateLight(result.light);
+      } else if (result.action === 'filter_road' || result.action === 'filter_search') {
+        byId('searchInput').value = result.searchTerm || result.roadLabel;
+        byId('clearSearch').style.display = 'block';
+        clearActiveCircuit(false);
+        applyFilters(true);
+      } else if (result.action === 'filter_phase') {
+        if (byId('phaseSelect')) byId('phaseSelect').value = result.phase;
+        clearActiveCircuit(false);
+        applyFilters(true);
+      } else if (result.action === 'filter_ward') {
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        if (byId('statusSelect')) byId('statusSelect').value = 'all';
+        if (byId('wardSelect')) byId('wardSelect').value = result.ward;
+        clearActiveCircuit(false);
+        applyFilters(true);
+      } else if (result.action === 'filter_combo') {
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        if (byId('statusSelect')) byId('statusSelect').value = result.status;
+        if (byId('wardSelect')) byId('wardSelect').value = result.ward;
+        clearActiveCircuit(false);
+        applyFilters(true);
+      } else if (result.action === 'show_all') {
+        resetAllFilters(false);
+        applyFilters(true);
+      }
+
+      if (shouldSpeak && result.speech) speakText(result.speech);
+
+      const traceBtn = byId('voiceBtnTrace');
+      if (traceBtn && result.panelKey) traceBtn.addEventListener('click', () => activatePanelCircuit(result.panelKey, true));
+      const zoomBtn = byId('voiceBtnZoom');
+      if (zoomBtn) {
+        zoomBtn.addEventListener('click', () => {
+          if (result.action === 'locate_light') locateLight(result.light);
+          else applyFilters(true);
+        });
+      }
+      const speakBtn = byId('voiceBtnSpeak');
+      if (speakBtn) speakBtn.addEventListener('click', () => speakText(result.speech));
+    }
+
     // High-performance universal voice command parser utilizing indexed lookups & fuzzy matching (<0.05ms)
     function processVoiceQuery(raw) {
       const query = (raw || '').trim();
       if (!query) return null;
+
+      // 0. Intelligent Analytics Q&A ("Which ward has highest lights?", "Highest faulty lights", etc.)
+      const analyticsRes = answerGuwahatiAnalyticsQuestion(query);
+      if (analyticsRes) return analyticsRes;
+
       const normalized = normalizePhonetics(query);
       const lower = normalized.toLowerCase()
         .replace(/[?,.!]+$/, '')
@@ -2772,69 +3086,7 @@
           return;
         }
 
-        let actionBtns = '';
-        if (result.type === 'panel') {
-          actionBtns += '<button class="voice-action-btn primary" type="button" id="voiceBtnTrace">⚡ Trace Feeder</button>';
-        } else if (result.type === 'road' || result.type === 'area' || result.type === 'search' || result.type === 'ward' || result.type === 'phase') {
-          actionBtns += '<button class="voice-action-btn primary" type="button" id="voiceBtnZoom">📍 Focus Map</button>';
-        } else if (result.type === 'light') {
-          actionBtns += '<button class="voice-action-btn primary" type="button" id="voiceBtnZoom">📍 Zoom Light</button>';
-        }
-        actionBtns += '<button class="voice-action-btn" type="button" id="voiceBtnSpeak">🔊 Listen</button>';
-
-        showVoiceAnswer('success', '✅ ' + (result.title || 'Found'), liveTextSpoken, result.answer, actionBtns, 14000);
-
-        // Execute map action
-        if (result.action === 'activate_panel') {
-          byId('searchInput').value = result.panelLabel || ('Panel ' + (result.panelNum || ''));
-          byId('clearSearch').style.display = 'block';
-          activatePanelCircuit(result.panelKey, true);
-        } else if (result.action === 'locate_light') {
-          byId('searchInput').value = result.title;
-          byId('clearSearch').style.display = 'block';
-          locateLight(result.light);
-        } else if (result.action === 'filter_road' || result.action === 'filter_search') {
-          byId('searchInput').value = result.searchTerm || result.roadLabel;
-          byId('clearSearch').style.display = 'block';
-          clearActiveCircuit(false);
-          applyFilters(true);
-        } else if (result.action === 'filter_phase') {
-          if (byId('phaseSelect')) byId('phaseSelect').value = result.phase;
-          clearActiveCircuit(false);
-          applyFilters(true);
-        } else if (result.action === 'filter_ward') {
-          byId('searchInput').value = '';
-          byId('clearSearch').style.display = 'none';
-          if (byId('wardSelect')) byId('wardSelect').value = result.ward;
-          clearActiveCircuit(false);
-          applyFilters(true);
-        } else if (result.action === 'filter_combo') {
-          if (byId('statusSelect')) byId('statusSelect').value = result.status;
-          if (byId('wardSelect')) byId('wardSelect').value = result.ward;
-          clearActiveCircuit(false);
-          applyFilters(true);
-        } else if (result.action === 'show_all') {
-          resetAllFilters(false);
-          applyFilters(true);
-        }
-
-        speakText(result.speech);
-
-        const traceBtn = byId('voiceBtnTrace');
-        if (traceBtn && result.panelKey) {
-          traceBtn.addEventListener('click', () => activatePanelCircuit(result.panelKey, true));
-        }
-        const zoomBtn = byId('voiceBtnZoom');
-        if (zoomBtn) {
-          zoomBtn.addEventListener('click', () => {
-            if (result.action === 'locate_light') locateLight(result.light);
-            else applyFilters(true);
-          });
-        }
-        const speakBtn = byId('voiceBtnSpeak');
-        if (speakBtn) {
-          speakBtn.addEventListener('click', () => speakText(result.speech));
-        }
+        executeGuwahatiQueryResult(result, liveTextSpoken, true);
       }
 
       recognition.onstart = () => {
