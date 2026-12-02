@@ -2019,7 +2019,22 @@
       [/\b(?:chandmari|chand mari)\b/gi, 'chandmari'],
       [/\b(?:jalukbari|jaluk bari)\b/gi, 'jalukbari'],
       [/\b(?:borjhar|bor jhar)\b/gi, 'borjhar'],
-      // Spoken Hindi / Hinglish phrasing
+      // Spoken Hindi / Hinglish / Devanagari & Assamese phrasing
+      [/(?:पैनल|পেনেল)/gi, ' panel '],
+      [/(?:दिखाओ|दिखाइए|बताओ|खोलो|দেখাও|দেখুৱাওক|চাওক)/gi, ' show '],
+      [/(?:खराब|बंद|বেয়া|বন্ধ|নষ্ট)/gi, ' faulty '],
+      [/(?:सातगाँव|सातगांव|সাতগাঁও)/gi, 'satgaon'],
+      [/(?:बेलतला|बेलटोला|বেলতলা)/gi, 'beltola'],
+      [/(?:दिसपुर|দিশপুৰ)/gi, 'dispur'],
+      [/(?:जालुकबाड़ी|জালুকবাৰী)/gi, 'jalukbari'],
+      [/(?:मालीगांव|মালিগাঁও)/gi, 'maligaon'],
+      [/(?:कामाख्या|কামাখ্যা)/gi, 'kamakhya'],
+      [/(?:चांदमारी|চানমাৰি)/gi, 'chandmari'],
+      [/(?:पलटन बाजार|পল্টন বজাৰ)/gi, 'paltan bazar'],
+      [/(?:फैंसी बाजार|ফেঞ্চি বজাৰ)/gi, 'fancy bazar'],
+      [/(?:पंजाबारी|পঞ্জাবাৰী)/gi, 'panjabari'],
+      [/(?:हातीगांव|হাতীগাঁও)/gi, 'hatigaon'],
+      [/(?:लालगणेश|লালগণেশ)/gi, 'lalganesh'],
       [/\b(?:kitne?|kitna|kitni)\s+(?:light|lights|battiyan|batti)\s*(?:hai|hain)?\b/gi, 'how many lights'],
       [/\b(?:me|mein|par|pe)\s+(?:kitne?|kitna)\s+light\b/gi, 'how many lights'],
       [/\b(?:kaha|kahan)\s+hai\b/gi, 'where is'],
@@ -3171,6 +3186,17 @@
       };
 
       recognition.onerror = event => {
+        if (event.error === 'language-not-supported') {
+          const fallbackLang = recognition.lang === 'as-IN' ? 'bn-IN' : (recognition.lang !== 'en-IN' ? 'en-IN' : '');
+          if (fallbackLang) {
+            try {
+              recognition.lang = fallbackLang;
+              recognition.start();
+              showToast('🎤 Switched voice recognizer to ' + fallbackLang + ' for browser compatibility');
+              return;
+            } catch (_) {}
+          }
+        }
         isListeningVoice = false;
         voiceBtn.title = 'Voice Search (Ctrl+Shift+V)';
         byId('searchInput').placeholder = 'Search city, panel, road or location…';
