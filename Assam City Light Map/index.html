@@ -3117,7 +3117,7 @@
 
     function isAnalyticalQuestion(lower) {
       if (!lower) return false;
-      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|sabse|kis city|kis shahar|kitne|kitna|kaun)\b/i.test(lower)
+      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|city[\s-]?wise|each city|per panel|average|avg|load|overload|overloaded|surveyor|photo|audit|executive|sabse|kis city|kis shahar|kitne|kitna|kaun)\b/i.test(lower)
         || /\?$/.test(lower);
     }
 
@@ -3126,16 +3126,26 @@
       const panelsMap = new Map();
       const roadsMap = new Map();
       const contractorsMap = new Map();
+      const surveyorsMap = new Map();
       const polesMap = new Map();
-      let totalLights = 0, totalWorking = 0, totalFaulty = 0, totalPanels = 0, totalPoles = 0, totalSingleDec = 0, totalDoubleDec = 0;
+      let totalLights = 0, totalCcmsLights = 0, totalWorking = 0, totalFaulty = 0, totalPanels = 0, totalPoles = 0, totalSingleDec = 0, totalDoubleDec = 0, totalWithPhoto = 0;
 
       for (let i = 0; i < allRecords.length; i++) {
         const r = allRecords[i];
         const cityName = r.city && r.city !== 'Unassigned' ? r.city : null;
         if (cityName && !citiesMap.has(cityName)) {
-          citiesMap.set(cityName, { city: cityName, lights: 0, working: 0, faulty: 0, panels: 0, poles: 0, decorative: 0, singleDec: 0, doubleDec: 0 });
+          citiesMap.set(cityName, {
+            city: cityName, lights: 0, ccmsLights: 0, working: 0, faulty: 0,
+            panels: 0, poles: 0, decorative: 0, singleDec: 0, doubleDec: 0,
+            withPhoto: 0, totalRows: 0
+          });
         }
         const cs = cityName ? citiesMap.get(cityName) : null;
+        if (cs) cs.totalRows++;
+        if (r.photoUrl) {
+          totalWithPhoto++;
+          if (cs) cs.withPhoto++;
+        }
 
         if (r.kind === 'panel') {
           totalPanels++;
@@ -3149,6 +3159,7 @@
           if (r.stState === 'working') { totalWorking++; if (cs) cs.working++; }
           if (r.kind === 'single-decorative') { totalSingleDec++; if (cs) { cs.singleDec++; cs.decorative++; } }
           else if (r.kind === 'double-decorative') { totalDoubleDec++; if (cs) { cs.doubleDec++; cs.decorative++; } }
+          else { totalCcmsLights++; if (cs) cs.ccmsLights++; }
         }
         if (r.stState === 'faulty') {
           totalFaulty++;
@@ -3184,6 +3195,14 @@
           if (cityName) cObj.cities.add(cityName);
         }
 
+        if (r.surveyor) {
+          const sk = r.surveyor.trim();
+          if (!surveyorsMap.has(sk)) surveyorsMap.set(sk, { name: sk, count: 0, cities: new Set() });
+          const sObj = surveyorsMap.get(sk);
+          sObj.count++;
+          if (cityName) sObj.cities.add(cityName);
+        }
+
         if (r.pole) {
           const pk = r.pole.trim();
           polesMap.set(pk, (polesMap.get(pk) || 0) + 1);
@@ -3192,18 +3211,25 @@
 
       const cityList = Array.from(citiesMap.values()).map(c => ({
         ...c,
+        lightsPerPanel: c.panels > 0 ? (c.lights / c.panels) : 0,
+        photoPct: c.totalRows > 0 ? (c.withPhoto / c.totalRows) * 100 : 0,
         uptimePct: c.lights > 0 ? ((c.lights - c.faulty) / c.lights) * 100 : 100
       }));
 
       return {
-        totalLights, totalWorking, totalFaulty, totalPanels, totalPoles,
+        totalRows: allRecords.length,
+        totalLights, totalCcmsLights, totalWorking, totalFaulty, totalPanels, totalPoles,
         totalDecorative: totalSingleDec + totalDoubleDec,
         totalSingleDec, totalDoubleDec,
+        totalWithPhoto,
+        photoPct: allRecords.length > 0 ? (totalWithPhoto / allRecords.length) * 100 : 0,
+        avgLightsPerPanel: totalPanels > 0 ? (totalLights / totalPanels) : 0,
         uptimePct: totalLights > 0 ? ((totalLights - totalFaulty) / totalLights) * 100 : 100,
         cityList,
         panelList: Array.from(panelsMap.values()),
         roadList: Array.from(roadsMap.values()),
         contractorList: Array.from(contractorsMap.values()),
+        surveyorList: Array.from(surveyorsMap.values()).sort((a, b) => b.count - a.count),
         poleList: Array.from(polesMap.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
       };
     }
@@ -3223,15 +3249,70 @@
       const isWorkingIntent = !isFaultIntent && /\b(?:working|active|operational|uptime|healthy|on)\b/i.test(lower);
       const isPanelIntent = /\b(?:panel|panels|ccms)\b/i.test(lower);
       const isRoadIntent = /\b(?:road|roads|lane|lanes|bye lane|street)\b/i.test(lower);
-      const isDecIntent = /\b(?:decorative|single decorative|double decorative|ornamental)\b/i.test(lower);
+      const isSingleDecIntent = /\b(?:single decorative|single dec)\b/i.test(lower);
+      const isDoubleDecIntent = /\b(?:double decorative|double dec)\b/i.test(lower);
+      const isDecIntent = isSingleDecIntent || isDoubleDecIntent || /\b(?:decorative|ornamental)\b/i.test(lower);
       const isContractorIntent = /\b(?:contractor|contractors|contactor|vendor|agency)\b/i.test(lower);
-      const isPoleIntent = /\b(?:pole|poles|gi|rcc|octagonal)\b/i.test(lower);
+      const isSurveyorIntent = /\b(?:surveyor|surveyors|team|surveyed)\b/i.test(lower);
+      const isPhotoIntent = /\b(?:photo|photos|image|images|picture|proof|audit)\b/i.test(lower);
+      const isPoleMaterialIntent = /\b(?:gi|rcc|ms|octagonal|pole type|pole types|material)\b/i.test(lower);
+      const isPoleIntent = /\b(?:pole|poles)\b/i.test(lower) || isPoleMaterialIntent;
+      const isLoadRatioIntent = /\b(?:per panel|lights per panel|average|avg|ratio|overload|overloaded|load|capacity)\b/i.test(lower);
+      const isCityWiseTableIntent = /\b(?:city[\s-]?wise|each city|by city|all cities breakdown|breakdown by city|executive summary)\b/i.test(lower)
+        || (isDecIntent && isPoleIntent);
 
       const mentionedCity = matchCityInText(raw) || matchCityInText(q);
       const qLang = detectQueryLanguage(raw);
       const langSpeechTag = qLang === 'hi' ? 'hi-IN' : (qLang === 'as' ? 'bn-IN' : 'en-IN');
 
-      // 1. Specific City Question (e.g. "How many not working lights in Tinsukia?", "Summary of Tezpur")
+      // 0. City-Wise Breakdown Table (CCMS/Light, Single Decorative, Double Decorative, Poles, Panels)
+      if (isCityWiseTableIntent && !mentionedCity) {
+        const sorted = [...cityList].sort((a, b) => b.lights - a.lights);
+        const tblRows = sorted.map(c => `
+          <tr>
+            <td style="padding:3px 5px;border-bottom:1px solid #e2e8f0;font-weight:700;">${esc(c.city.replace('-', ' '))}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;">${c.ccmsLights.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#0d9488;">${c.singleDec.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#7c3aed;">${c.doubleDec.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#475569;">${c.poles.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#ea580c;">${c.panels}</td>
+          </tr>`).join('');
+        const tableHtml = `
+          <div style="font-size:12px;margin-bottom:4px;"><strong>📊 City-Wise Asset Breakdown (All 11 Cities):</strong></div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <thead>
+                <tr style="background:#f1f5f9;color:#334155;">
+                  <th style="padding:4px 5px;text-align:left;">City</th>
+                  <th style="padding:4px 4px;text-align:right;">Light</th>
+                  <th style="padding:4px 4px;text-align:right;">1x Dec</th>
+                  <th style="padding:4px 4px;text-align:right;">2x Dec</th>
+                  <th style="padding:4px 4px;text-align:right;">Poles</th>
+                  <th style="padding:4px 4px;text-align:right;">Panels</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tblRows}
+                <tr style="background:#f8fafc;font-weight:800;border-top:2px solid #94a3b8;">
+                  <td style="padding:4px 5px;">TOTAL</td>
+                  <td style="padding:4px 4px;text-align:right;">${stats.totalCcmsLights.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#0d9488;">${stats.totalSingleDec.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#7c3aed;">${stats.totalDoubleDec.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#475569;">${stats.totalPoles.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#ea580c;">${stats.totalPanels}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>`;
+        return {
+          type: 'analytics', score: 150, title: 'City-Wise Asset Breakdown',
+          action: 'show_all', speechLang: langSpeechTag,
+          speech: `Across 11 cities in Assam, there are ${stats.totalCcmsLights} standard lights, ${stats.totalSingleDec} single decorative lights, ${stats.totalDoubleDec} double decorative lights, ${stats.totalPoles} poles, and ${stats.totalPanels} panels.`,
+          answer: tableHtml
+        };
+      }
+
+      // 1. Specific City Question (e.g. "How many not working lights in Tinsukia?", "How many poles in Dibrugarh?")
       if (mentionedCity) {
         const cs = cityList.find(c => c.city === mentionedCity);
         if (cs) {
@@ -3245,12 +3326,20 @@
               answer: `⚠️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.faulty.toLocaleString()}</strong> not working light${cs.faulty === 1 ? '' : 's'} out of <strong>${cs.lights.toLocaleString()}</strong> lights (${pctStr}% working).`
             };
           }
-          if (isPanelIntent) {
+          if (isPoleIntent) {
+            return {
+              type: 'analytics', score: 140, title: `${cityNameDisp} · Poles`,
+              action: 'filter_city_poles', city: cs.city, speechLang: langSpeechTag,
+              speech: `${cityNameDisp} has ${cs.poles} standalone poles recorded.`,
+              answer: `🏗️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.poles.toLocaleString()}</strong> standalone poles (along with ${cs.lights.toLocaleString()} lights).`
+            };
+          }
+          if (isPanelIntent && !isLoadRatioIntent) {
             return {
               type: 'analytics', score: 140, title: `${cityNameDisp} · Panels`,
               action: 'filter_city_panels', city: cs.city, speechLang: langSpeechTag,
               speech: `${cityNameDisp} has ${cs.panels} CCMS control panels serving ${cs.lights} lights.`,
-              answer: `🅿️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.panels.toLocaleString()}</strong> CCMS panels managing <strong>${cs.lights.toLocaleString()}</strong> lights.`
+              answer: `🅿️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.panels.toLocaleString()}</strong> CCMS panels managing <strong>${cs.lights.toLocaleString()}</strong> lights (avg ${cs.lightsPerPanel.toFixed(1)} lights/panel).`
             };
           }
           if (isDecIntent) {
@@ -3272,8 +3361,8 @@
           return {
             type: 'analytics', score: 140, title: `${cityNameDisp} Summary`,
             action: 'filter_city_all', city: cs.city, speechLang: langSpeechTag,
-            speech: `${cityNameDisp} has ${cs.lights} lights, ${cs.panels} panels, and ${cs.faulty} not working lights. Working rate is ${pctStr} percent.`,
-            answer: `📍 <strong>${esc(cityNameDisp)} Live Summary:</strong><br>• 💡 Lights: <strong>${cs.lights.toLocaleString()}</strong> (${pctStr}% working)<br>• 🅿️ Panels: <strong>${cs.panels}</strong> · ✨ Decorative: <strong>${cs.decorative.toLocaleString()}</strong><br>• ⚠️ Not Working: <strong>${cs.faulty}</strong>`
+            speech: `${cityNameDisp} has ${cs.lights} total lights, including ${cs.ccmsLights} standard lights, ${cs.singleDec} single decorative, ${cs.doubleDec} double decorative, ${cs.poles} poles, ${cs.panels} panels, and ${cs.faulty} not working.`,
+            answer: `📍 <strong>${esc(cityNameDisp)} Live Summary (${pctStr}% Working):</strong><br>• 💡 Lights: <strong>${cs.ccmsLights.toLocaleString()}</strong> · 1x Dec: <strong>${cs.singleDec.toLocaleString()}</strong> · 2x Dec: <strong>${cs.doubleDec.toLocaleString()}</strong><br>• 🅿️ Panels: <strong>${cs.panels}</strong> · 🏗️ Poles: <strong>${cs.poles}</strong> · ⚠️ Faults: <strong style="color:${cs.faulty > 0 ? '#dc2626' : '#16a34a'}">${cs.faulty}</strong>`
           };
         }
       }
@@ -3286,41 +3375,109 @@
           const lead = zeroCities[0];
           return {
             type: 'analytics', score: 140, title: 'Zero Fault Cities (100%)',
-            action: 'filter_city_all', city: lead.city,
+            action: 'filter_city_all', city: lead.city, speechLang: langSpeechTag,
             speech: `${zeroCities.length} cities have zero not working lights: ${zeroCities.map(c => c.city.replace('-', ' ')).join(', ')}.`,
             answer: `✅ <strong>${zeroCities.length} Cities have ZERO Not Working lights (100% Working):</strong><br>${names.map(n => `• ${esc(n)} lights`).join('<br>')}`
           };
         }
       }
 
-      // 3. Contractor Breakdown
+      // 3. Contractor Breakdown (supports most lights OR most faults)
       if (isContractorIntent) {
-        const sorted = [...stats.contractorList].sort((a, b) => b.lights - a.lights);
+        const sorted = isFaultIntent
+          ? [...stats.contractorList].sort((a, b) => b.faulty - a.faulty || b.lights - a.lights)
+          : [...stats.contractorList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
         if (sorted.length > 0) {
           const top = sorted[0];
-          const topRows = sorted.slice(0, 4).map((c, idx) => `${idx + 1}. <strong>${esc(c.name)}</strong>: ${c.lights.toLocaleString()} lights (${c.faulty} faulty, ${c.panels} panels)`).join('<br>');
+          const topRows = sorted.slice(0, 5).map((c, idx) => {
+            const fRate = c.lights > 0 ? ((c.faulty / c.lights) * 100).toFixed(2) : '0.00';
+            return `${idx + 1}. <strong>${esc(c.name)}</strong>: ${c.lights.toLocaleString()} lights · ${c.faulty} faults (${fRate}%) · ${c.panels}P`;
+          }).join('<br>');
           return {
-            type: 'analytics', score: 138, title: 'Contractor Analytics',
-            action: 'none',
-            speech: `${top.name} manages the most lights with ${top.lights} street lights across ${top.cities.size} cities.`,
-            answer: `👷 <strong>Contractors Ranked by Lights (${sorted.length} total):</strong><br>${topRows}`
+            type: 'analytics', score: 138, title: 'Contractor Performance',
+            action: 'none', speechLang: langSpeechTag,
+            speech: isFaultIntent
+              ? `${top.name} currently has ${top.faulty} not working lights across ${top.lights} managed lights.`
+              : `${top.name} manages the ${isLowest ? 'fewest' : 'most'} lights with ${top.lights} street lights across ${top.cities.size} cities.`,
+            answer: `👷 <strong>Contractors Ranked by ${isFaultIntent ? 'Not Working Lights' : 'Managed Lights'} (${sorted.length}):</strong><br>${topRows}`
           };
         }
       }
 
-      // 4. Pole Type Breakdown
+      // 3b. Surveyor Productivity / Photo Proof Coverage Audit
+      if (isSurveyorIntent) {
+        const top = stats.surveyorList[0];
+        const rows = stats.surveyorList.slice(0, 6).map((s, idx) => `${idx + 1}. <strong>${esc(s.name)}</strong>: ${s.count.toLocaleString()} assets (${s.cities.size} ${s.cities.size === 1 ? 'city' : 'cities'})`).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Surveyor Leaderboard',
+          action: 'none', speechLang: langSpeechTag,
+          speech: top ? `${top.name} has surveyed the most assets with ${top.count} entries.` : 'No surveyor data recorded.',
+          answer: `📋 <strong>Top Surveyors (${stats.surveyorList.length} total):</strong><br>${rows || 'No surveyor names found'}`
+        };
+      }
+
+      if (isPhotoIntent) {
+        const missingTotal = stats.totalRows - stats.totalWithPhoto;
+        const worstCities = [...cityList].sort((a, b) => a.photoPct - b.photoPct).slice(0, 4);
+        const rows = worstCities.map(c => `• <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.photoPct.toFixed(1)}% (${(c.totalRows - c.withPhoto).toLocaleString()} missing)`).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Photo Audit Coverage',
+          action: 'show_all', speechLang: langSpeechTag,
+          speech: `${stats.photoPct.toFixed(1)} percent of assets have photo links. ${missingTotal} entries are missing photo links.`,
+          answer: `📸 <strong>Photo Verification Audit:</strong><br>• With Photo Link: <strong>${stats.totalWithPhoto.toLocaleString()} / ${stats.totalRows.toLocaleString()}</strong> (<strong>${stats.photoPct.toFixed(1)}%</strong>)<br>• Missing Photo: <strong>${missingTotal.toLocaleString()}</strong><br><div style="margin-top:4px;font-size:11px;color:#475569;">Lowest coverage cities:<br>${rows}</div>`
+        };
+      }
+
+      // 4. Pole Queries: Which City has Highest/Lowest Poles vs Material Breakdown (RCC/GI/MS)
       if (isPoleIntent) {
+        if (!isPoleMaterialIntent && /\b(?:city|cities|town|municipality|which|most|highest|max|lowest|least|fewest|top|rank|kis|sabse|kaun)\b/i.test(lower)) {
+          const sorted = [...cityList].sort((a, b) => isLowest ? (a.poles - b.poles || a.lights - b.lights) : (b.poles - a.poles || b.lights - a.lights));
+          const top = sorted[0];
+          const rows = sorted.slice(0, 7).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: <strong>${c.poles.toLocaleString()}</strong> poles (${c.lights.toLocaleString()} lights)`).join('<br>');
+          return {
+            type: 'analytics', score: 145, title: isLowest ? 'Lowest Poles City' : 'Highest Poles City',
+            action: top.poles > 0 ? 'filter_city_poles' : 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+            speech: isLowest
+              ? `${top.city.replace('-', ' ')} has the lowest number of poles with ${top.poles}. Total poles across Assam is ${stats.totalPoles}.`
+              : `${top.city.replace('-', ' ')} has the highest number of poles with ${top.poles} out of ${stats.totalPoles} total poles across Assam.`,
+            answer: `🏗️ <strong>${isLowest ? 'Cities with Lowest Poles' : 'Cities with Highest Poles'} (Total: ${stats.totalPoles.toLocaleString()}):</strong><br>${rows}`
+          };
+        }
         const top = stats.poleList[0];
         const rows = stats.poleList.slice(0, 5).map(p => `• <strong>${esc(p.name)}</strong>: ${p.count.toLocaleString()}`).join('<br>');
         return {
           type: 'analytics', score: 138, title: 'Pole Type Breakdown',
-          action: 'none',
-          speech: top ? `Most common pole type is ${top.name} with ${top.count} units.` : 'No pole data found.',
-          answer: `🏗️ <strong>Pole Types Across 11 Cities:</strong><br>${rows || 'No pole metadata recorded'}`
+          action: 'none', speechLang: langSpeechTag,
+          speech: top ? `Most common pole type is ${top.name} with ${top.count} units. Total standalone pole entries: ${stats.totalPoles}.` : 'No pole data found.',
+          answer: `🏗️ <strong>Pole Materials (RCC / GI / MS) & Standalone Poles (${stats.totalPoles.toLocaleString()}):</strong><br>${rows || 'No pole metadata recorded'}`
         };
       }
 
-      // 5. Highest / Most Faulty Panel OR Highest Lights Panel
+      // 5. Lights-Per-Panel Load Ratio & Overloaded Panels
+      if (isLoadRatioIntent) {
+        if (/\b(?:city|cities|which|top|highest|lowest)\b/i.test(lower)) {
+          const sorted = [...cityList].filter(c => c.panels > 0).sort((a, b) => isLowest ? a.lightsPerPanel - b.lightsPerPanel : b.lightsPerPanel - a.lightsPerPanel);
+          const top = sorted[0];
+          const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: <strong>${c.lightsPerPanel.toFixed(1)}</strong> lights/panel (${c.lights.toLocaleString()}L / ${c.panels}P)`).join('<br>');
+          return {
+            type: 'analytics', score: 142, title: 'Panel Load Ratio by City',
+            action: 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+            speech: `Network average is ${stats.avgLightsPerPanel.toFixed(1)} lights per panel. ${top.city.replace('-', ' ')} has the ${isLowest ? 'lowest' : 'highest'} load at ${top.lightsPerPanel.toFixed(1)} lights per panel.`,
+            answer: `⚡ <strong>Avg ${stats.avgLightsPerPanel.toFixed(1)} Lights/Panel Across Assam:</strong><br>${rows}`
+          };
+        }
+        const sortedPanels = [...stats.panelList].sort((a, b) => b.lights - a.lights);
+        const top = sortedPanels[0];
+        const rows = sortedPanels.slice(0, 4).map((p, i) => `${i + 1}. <strong>${esc(p.label)}</strong> (${esc(p.city.replace('-', ' '))}): <strong>${p.lights}</strong> lights`).join('<br>');
+        return {
+          type: 'analytics', score: 140, title: 'Heaviest Loaded Panels',
+          action: 'activate_panel', panel: searchCatalog.panels.find(p => p.key === top.key) || top, speechLang: langSpeechTag,
+          speech: `Average is ${stats.avgLightsPerPanel.toFixed(1)} lights per panel. Highest loaded panel is ${top.label} in ${top.city} with ${top.lights} lights.`,
+          answer: `⚡ <strong>Top Panels by Load (Assam avg: ${stats.avgLightsPerPanel.toFixed(1)} lights/panel):</strong><br>${rows}`
+        };
+      }
+
+      // 6. Highest / Most Faulty Panel OR Highest Lights Panel
       if (isPanelIntent && !/\b(?:city|cities|municipality|town)\b/i.test(lower)) {
         const sortedPanels = isFaultIntent
           ? [...stats.panelList].sort((a, b) => b.faulty - a.faulty || b.lights - a.lights)
@@ -3330,7 +3487,7 @@
           const topListHtml = sortedPanels.slice(0, 3).map((p, i) => `${i + 1}. <strong>${esc(p.label)}</strong> (${esc(p.city.replace('-', ' '))}): ${isFaultIntent ? p.faulty + ' not working' : p.lights + ' lights'}`).join('<br>');
           return {
             type: 'analytics', score: 140, title: isFaultIntent ? 'Panel Most Faults' : (isLowest ? 'Smallest Panel' : 'Largest Panel'),
-            action: 'activate_panel', panel: searchCatalog.panels.find(p => p.key === top.key) || top,
+            action: 'activate_panel', panel: searchCatalog.panels.find(p => p.key === top.key) || top, speechLang: langSpeechTag,
             speech: isFaultIntent
               ? `${top.label} in ${top.city} has the highest not working lights with ${top.faulty} faults.`
               : `${top.label} in ${top.city} has ${top.lights} lights connected.`,
@@ -3339,7 +3496,7 @@
         }
       }
 
-      // 6. Highest / Most Faulty Road
+      // 7. Highest / Most Faulty Road
       if (isRoadIntent && !/\b(?:city|cities|municipality|town)\b/i.test(lower)) {
         const sortedRoads = isFaultIntent
           ? [...stats.roadList].sort((a, b) => b.faulty - a.faulty || b.lights - a.lights)
@@ -3349,21 +3506,21 @@
           const topHtml = sortedRoads.slice(0, 3).map((r, i) => `${i + 1}. <strong>${esc(r.label)}</strong> (${esc(r.city.replace('-', ' '))}): ${isFaultIntent ? r.faulty + ' not working' : r.lights + ' lights'}`).join('<br>');
           return {
             type: 'analytics', score: 138, title: isFaultIntent ? 'Road Most Faults' : 'Top Road by Lights',
-            action: 'filter_road', road: top,
+            action: 'filter_road', road: top, speechLang: langSpeechTag,
             speech: `${top.label} in ${top.city} ranks first with ${isFaultIntent ? top.faulty + ' not working lights' : top.lights + ' lights'}.`,
             answer: `🛣️ <strong>${isFaultIntent ? 'Roads with Most Faults' : 'Top Roads by Light Count'}:</strong><br>${topHtml}`
           };
         }
       }
 
-      // 7. Which City has Highest/Lowest Not Working (Faulty) Lights?
+      // 8. Which City has Highest/Lowest Not Working (Faulty) Lights?
       if (isFaultIntent && /\b(?:city|cities|town|municipality|which|most|highest|maximum|max|lowest|least|top|rank|kis|sabse|kaun)\b/i.test(lower)) {
         const sorted = [...cityList].sort((a, b) => isLowest ? (a.faulty - b.faulty || b.lights - a.lights) : (b.faulty - a.faulty || b.lights - a.lights));
         const top = sorted[0];
         const top3 = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: <span style="color:#dc2626">${c.faulty} not working</span> (${c.lights.toLocaleString()} lights)`).join('<br>');
         return {
           type: 'analytics', score: 145, title: isLowest ? 'Fewest Not Working Lights' : 'Highest Not Working City',
-          action: isLowest ? 'filter_city_all' : 'filter_city_faulty', city: top.city,
+          action: isLowest ? 'filter_city_all' : 'filter_city_faulty', city: top.city, speechLang: langSpeechTag,
           speech: isLowest
             ? `${top.city.replace('-', ' ')} has the fewest not working lights with ${top.faulty}.`
             : `${top.city.replace('-', ' ')} has the highest number of not working lights with ${top.faulty} out of ${top.lights}.`,
@@ -3371,33 +3528,36 @@
         };
       }
 
-      // 8. Which City has Highest/Lowest Panels?
+      // 9. Which City has Highest/Lowest Panels?
       if (isPanelIntent && /\b(?:city|cities|town|municipality|which|most|highest|max|lowest|least|top|rank|kis|sabse)\b/i.test(lower)) {
         const sorted = [...cityList].sort((a, b) => isLowest ? (a.panels - b.panels) : (b.panels - a.panels));
         const top = sorted[0];
-        const rows = sorted.slice(0, 4).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.panels} panels (${c.lights.toLocaleString()} lights)`).join('<br>');
+        const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.panels} panels (${c.lights.toLocaleString()} lights)`).join('<br>');
         return {
           type: 'analytics', score: 145, title: isLowest ? 'Fewest Panels City' : 'Highest Panels City',
-          action: 'filter_city_panels', city: top.city,
+          action: 'filter_city_panels', city: top.city, speechLang: langSpeechTag,
           speech: `${top.city.replace('-', ' ')} has the ${isLowest ? 'fewest' : 'highest number of'} panels with ${top.panels} CCMS panels.`,
           answer: `🅿️ <strong>${isLowest ? 'Cities with Fewest Panels' : 'Cities with Highest Panels'}:</strong><br>${rows}`
         };
       }
 
-      // 9. Which City has Highest Decorative Lights / Total Decorative Lights?
+      // 10. Decorative / Single Decorative / Double Decorative City Ranking
       if (isDecIntent) {
-        const sorted = [...cityList].sort((a, b) => isLowest ? a.decorative - b.decorative : b.decorative - a.decorative);
+        const field = isDoubleDecIntent ? 'doubleDec' : (isSingleDecIntent ? 'singleDec' : 'decorative');
+        const label = isDoubleDecIntent ? 'Double Decorative' : (isSingleDecIntent ? 'Single Decorative' : 'Decorative');
+        const totalForField = isDoubleDecIntent ? stats.totalDoubleDec : (isSingleDecIntent ? stats.totalSingleDec : stats.totalDecorative);
+        const sorted = [...cityList].sort((a, b) => isLowest ? a[field] - b[field] : b[field] - a[field]);
         const top = sorted[0];
-        const rows = sorted.slice(0, 4).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.decorative.toLocaleString()} (${c.singleDec} Single, ${c.doubleDec} Double)`).join('<br>');
+        const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c[field].toLocaleString()} (${c.singleDec} Single, ${c.doubleDec} Double)`).join('<br>');
         return {
-          type: 'analytics', score: 142, title: 'Decorative Lights',
-          action: 'filter_city_all', city: top.city,
-          speech: `Total decorative lights across Assam is ${stats.totalDecorative}. ${top.city.replace('-', ' ')} leads with ${top.decorative} decorative lights.`,
-          answer: `✨ <strong>Total Decorative: ${stats.totalDecorative.toLocaleString()}</strong> (${stats.totalSingleDec.toLocaleString()} Single · ${stats.totalDoubleDec.toLocaleString()} Double)<br>${rows}`
+          type: 'analytics', score: 142, title: `${label} Lights`,
+          action: 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+          speech: `Total ${label.toLowerCase()} lights across Assam is ${totalForField}. ${top.city.replace('-', ' ')} leads with ${top[field]}.`,
+          answer: `✨ <strong>Total ${label}: ${totalForField.toLocaleString()}</strong> (${stats.totalSingleDec.toLocaleString()} Single · ${stats.totalDoubleDec.toLocaleString()} Double)<br>${rows}`
         };
       }
 
-      // 10. Highest / Lowest Working Percentage by City
+      // 11. Highest / Lowest Working Percentage by City
       if ((/\b(?:percentage|percent|uptime|performance|reliable|health)\b/i.test(lower)) && /\b(?:city|cities|which|top|best|worst|rank)\b/i.test(lower)) {
         const worst = /\b(?:worst|lowest|poorest)\b/i.test(lower);
         const sorted = [...cityList].sort((a, b) => worst ? a.uptimePct - b.uptimePct : b.uptimePct - a.uptimePct || b.lights - a.lights);
@@ -3405,13 +3565,13 @@
         const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.uptimePct.toFixed(1)}% (${c.faulty} faulty / ${c.lights.toLocaleString()})`).join('<br>');
         return {
           type: 'analytics', score: 142, title: worst ? 'Lowest Uptime City' : 'Highest Uptime City',
-          action: worst ? 'filter_city_faulty' : 'filter_city_all', city: top.city,
+          action: worst ? 'filter_city_faulty' : 'filter_city_all', city: top.city, speechLang: langSpeechTag,
           speech: `${top.city.replace('-', ' ')} has ${worst ? 'the lowest' : 'the highest'} working rate at ${top.uptimePct.toFixed(1)} percent.`,
           answer: `📊 <strong>${worst ? 'Cities Needing Attention (Lowest Uptime)' : 'Top Performing Cities (Working %)'}:</strong><br>${rows}`
         };
       }
 
-      // 11. Which City has Highest / Most / Lowest Total Lights?
+      // 12. Which City has Highest / Most / Lowest Total Lights?
       if (/\b(?:city|cities|town|municipality|which|top|ranking|rank|most|highest|lowest|least|fewest|smallest|largest|biggest)\b/i.test(lower) && /\b(?:lights?|assets?|ranking|rank|city|cities)\b/i.test(lower)) {
         const sorted = [...cityList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
         const top = sorted[0];
@@ -3419,7 +3579,7 @@
         const rows = sorted.slice(0, countToShow).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.lights.toLocaleString()} lights (${c.panels}P, ${c.faulty} faulty)`).join('<br>');
         return {
           type: 'analytics', score: 145, title: isLowest ? 'Lowest Lights City' : 'Highest Lights City',
-          action: 'filter_city_all', city: top.city,
+          action: 'filter_city_all', city: top.city, speechLang: langSpeechTag,
           speech: isLowest
             ? `${top.city.replace('-', ' ')} has the lowest number of lights with ${top.lights} street lights.`
             : `${top.city.replace('-', ' ')} has the highest number of lights with ${top.lights} street lights across ${top.panels} panels.`,
@@ -3427,13 +3587,13 @@
         };
       }
 
-      // 12. Overall Summary / Total / Working Percentage Question
+      // 13. Overall Summary / Total / Working Percentage Question
       if (/\b(?:total|overall|summary|overview|assam|uptime|percentage|percent|how many lights|how many panels|how many not working)\b/i.test(lower)) {
         return {
           type: 'analytics', score: 132, title: 'Assam Live Summary',
-          action: 'show_all',
-          speech: `Across 11 cities in Assam, there are ${stats.totalLights} total lights, ${stats.totalPanels} panels, and ${stats.totalFaulty} not working lights. Overall uptime is ${stats.uptimePct.toFixed(1)} percent.`,
-          answer: `📈 <strong>Live Assam Summary (11 Cities):</strong><br>• 💡 Total Lights: <strong>${stats.totalLights.toLocaleString()}</strong> (<strong>${stats.uptimePct.toFixed(1)}%</strong> working)<br>• 🅿️ CCMS Panels: <strong>${stats.totalPanels}</strong> · ✨ Decorative: <strong>${stats.totalDecorative.toLocaleString()}</strong><br>• ⚠️ Not Working: <strong style="color:#dc2626">${stats.totalFaulty}</strong>`
+          action: 'show_all', speechLang: langSpeechTag,
+          speech: `Across 11 cities in Assam, there are ${stats.totalLights} total lights, ${stats.totalPanels} panels, ${stats.totalPoles} poles, and ${stats.totalFaulty} not working lights. Overall uptime is ${stats.uptimePct.toFixed(1)} percent.`,
+          answer: `📈 <strong>Live Assam Summary (11 Cities):</strong><br>• 💡 Total Lights: <strong>${stats.totalLights.toLocaleString()}</strong> (Standard: ${stats.totalCcmsLights.toLocaleString()} · 1x Dec: ${stats.totalSingleDec.toLocaleString()} · 2x Dec: ${stats.totalDoubleDec.toLocaleString()})<br>• 🅿️ Panels: <strong>${stats.totalPanels}</strong> · 🏗️ Poles: <strong>${stats.totalPoles.toLocaleString()}</strong> · <strong>${stats.uptimePct.toFixed(1)}%</strong> working<br>• ⚠️ Not Working: <strong style="color:#dc2626">${stats.totalFaulty}</strong>`
         };
       }
 
@@ -3656,6 +3816,14 @@
           activeLegendFilter = 'panel';
           showPanelMarkers = true;
           if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
+          clearActiveCircuit(false);
+          applyFilters(true);
+        } else if (result.action === 'filter_city_poles') {
+          byId('citySelect').value = result.city;
+          byId('statusSelect').value = 'all';
+          byId('searchInput').value = '';
+          byId('clearSearch').style.display = 'none';
+          activeLegendFilter = 'pole';
           clearActiveCircuit(false);
           applyFilters(true);
         } else if (result.action === 'filter_city_all') {
