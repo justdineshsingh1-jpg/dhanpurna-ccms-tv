@@ -1181,6 +1181,34 @@
       }
     }
 
+    .voice-subtext {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+    .voice-quick-towns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .voice-quick-btn {
+      padding: 4px 9px;
+      border-radius: 14px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .voice-quick-btn:hover {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+
     .drop-card.dragover {
       border-color: #0284c7;
       background: #eff6ff;
@@ -1373,7 +1401,8 @@
               </div>
             </div>
             <div class="voice-card-body" id="voiceAnswerBody">Click the microphone to search hands-free.</div>
-            <div class="voice-subtext" id="voiceSubtext">Examples: "Show Nagaon", "Open Panel 5", "Ward No 11", "City wise lights and poles"</div>
+            <div class="voice-subtext" id="voiceSubtext">Examples: "Dibrugarh", "Silchar", "Nagaon", "Tinsukia", "Tezpur", "North Guwahati", "Panel 5"</div>
+            <div class="voice-quick-towns" id="voiceQuickTowns"></div>
           </div>
         </div>
 
@@ -1720,6 +1749,7 @@
       } else {
         hasCachedCsv = false;
         allRecords = [];
+        buildCityControls();
         updateHeaderInfo('No CSV Loaded', 0, '—');
         showManualUploadPrompt();
       }
@@ -2370,6 +2400,7 @@
         aliases: [
           'north-guwahati', 'north guwahati', 'uttar guwahati', 'guwahati north', 'north guhati', 'north gawahati',
           'north gohati', 'north gauhati', 'north guwahat', 'nort guwahati', 'nooth guwahati', 'not guwahati',
+          'north goa hati', 'north go ahati', 'nor guwahati', 'north gowhati',
           'उत्तर गुवाहाटी', 'नॉर्थ गुवाहाटी', 'नार्थ गुवाहाटी', 'उत्तरी गुवाहाटी', 'उत्तर गोहाटी', 'नॉर्थ गोहाटी', 'नार्थ गोहाटी', 'उतर गुवाहाटी', 'उत्तर ग्वाहाटी',
           'উত্তৰ গুৱাহাটী', 'উত্তর গুয়াহাটি', 'নৰ্থ গুৱাহাটী', 'নর্থ গুয়াহাটি', 'উত্তৰ গোৱাহাটী', 'উত্তর গোয়াহাটি', 'গুৱাহাটী উত্তৰ'
         ]
@@ -2379,7 +2410,8 @@
         hiName: 'उत्तर लखीमपुर',
         asName: 'উত্তৰ লখিমপুৰ',
         aliases: [
-          'north lakhimpur', 'north lakhim pur', 'lakhimpur', 'lakhim pur', 'uttar lakhimpur', 'north lakimpur', 'lakhimpore', 'lokhimpur',
+          'north lakhimpur', 'north lakhim pur', 'lakhimpur', 'lakhim pur', 'uttar lakhimpur', 'north lakimpur',
+          'lakhimpore', 'lokhimpur', 'north lucky pur', 'lucky pur', 'lackhimpur', 'north lackhimpur', 'lakhim poor',
           'उत्तर लखीमपुर', 'नॉर्थ लखीमपुर', 'नार्थ लखीमपुर', 'उत्तरी लखीमपुर', 'लखीमपुर',
           'উত্তৰ লখিমপুৰ', 'উত্তর লখিমপুর', 'লখিমপুৰ', 'লক্ষীমপুৰ', 'লখিমপুর', 'নৰ্থ লখিমপুৰ'
         ]
@@ -2389,19 +2421,11 @@
         hiName: 'डिब्रूगढ़',
         asName: 'ডিব্ৰুগড়',
         aliases: [
-          'dibrugarh', 'dibru garh', 'debrugarh', 'dibrugar', 'debrogarh', 'debroogarh', 'dibrugorh', 'de bru garh', 'dubrugarh', 'dibrughat', 'dibrughar', 'dibru',
+          'dibrugarh', 'dibru garh', 'debrugarh', 'dibrugar', 'debrogarh', 'debroogarh', 'dibrugorh', 'de bru garh',
+          'd bro garh', 'd bro guard', 'dibru guard', 'dibru god', 'dubrugarh', 'dibrughat', 'dibrughar',
+          'debra garh', 'debra guard', 'deep ru garh', 'deep rugarh', 'the bru garh', 'dibru gadh', 'dibru',
           'डिब्रूगढ़', 'डिब्रूगढ', 'डिबरूगढ़', 'डबरूगढ़', 'डिब्रूगर', 'दिब्रूगढ़', 'डिब्रूगड़', 'डिब्रू',
           'ডিব্ৰুগড়', 'ডিব্রুগড়', 'দিব্ৰুগড়', 'ডিব্ৰুগৰ', 'ডিব্ৰুগড়', 'ডিব্রুগড়', 'ডিব্ৰু'
-        ]
-      },
-      {
-        city: 'Tezpur',
-        hiName: 'तेजपुर',
-        asName: 'তেজপুৰ',
-        aliases: [
-          'tezpur', 'tez pur', 'tejpur', 'tej pur', 'tespur', 'taspur', 'taste pur', 'test pur', 'tage pur', 'tezpoor', 'tezpura', 'tezpore',
-          'तेजपुर', 'तेज़पुर', 'तेजपूर', 'तेज़पूर', 'टेजपुर', 'तेजपुरम',
-          'তেজপুৰ', 'তেজপুর', 'তেজপুৰৰ'
         ]
       },
       {
@@ -2409,19 +2433,11 @@
         hiName: 'सिलचर',
         asName: 'শিলচৰ',
         aliases: [
-          'silchar', 'sil car', 'sealchar', 'seal char', 'shilchar', 'silcher', 'silsar', 'seal car', 'cilchar', 'cill char', 'shilcher', 'silchar town',
-          'सिलचर', 'शिलचर', 'सिल्चर', 'शिल्चर', 'सिलचार', 'शीलचर', 'सिलचर',
+          'silchar', 'sil car', 'sealchar', 'seal char', 'shilchar', 'silcher', 'silsar', 'seal car',
+          'see char', 'sea char', 'chill char', 'shell char', 'still char', 'silver char', 'silk char', 'sil jar',
+          'cilchar', 'cill char', 'shilcher', 'sil chaur', 'silchar town',
+          'सिलचर', 'शिलचर', 'सिल्चर', 'शिल्चर', 'सिलचार', 'शीलचर',
           'শিলচৰ', 'শিলচর', 'চিলচৰ', 'চিলচর', 'সিলচৰ', 'সিলচর'
-        ]
-      },
-      {
-        city: 'Tinsukia',
-        hiName: 'तिनसुकिया',
-        asName: 'তিনিচুকীয়া',
-        aliases: [
-          'tinsukia', 'tin sukia', 'tinsukiya', 'tinsukhiya', 'teen sukia', 'tin shukia', 'tinshukia', 'tinsukia town',
-          'तिनसुकिया', 'तिनसुखिया', 'तीनसुकिया', 'तिनसुकिया', 'तीनसुखिया',
-          'তিনিচুকীয়া', 'তিনিচুকিয়া', 'তিনিচুকীয়া', 'তিনসুকিয়া', 'তিনিচুকিয়া'
         ]
       },
       {
@@ -2429,19 +2445,46 @@
         hiName: 'नागांव',
         asName: 'নগাঁও',
         aliases: [
-          'nagaon', 'nowgong', 'na gaon', 'no gone', 'nagoan', 'naogaon', 'nagaun', 'nawgaon', 'nagaon town',
-          'नागांव', 'नगांव', 'नौगांव', 'नागाँव', 'नगाँव', 'नागौ',
+          'nagaon', 'nowgong', 'na gaon', 'no gone', 'now gone', 'now go', 'no go', 'na gone',
+          'nagoan', 'naogaon', 'nagaun', 'nawgaon', 'nug on', 'nago on', 'nah gone', 'na goa',
+          'na gaun', 'nougaon', 'nagao', 'nagaon town',
+          'नागांव', 'नगांव', 'नौगांव', 'नागाँव', 'नगाँव', 'नागौ', 'नागोंग',
           'নগাঁও', 'নগাওঁ', 'নওগাঁও', 'নগাও'
         ]
       },
       {
-        city: 'Jorhat',
-        hiName: 'जोरहाट',
-        asName: 'যোৰহাট',
+        city: 'Tinsukia',
+        hiName: 'तिनसुकिया',
+        asName: 'তিনিচুকীয়া',
         aliases: [
-          'jorhat', 'jor hat', 'jorhaat', 'jorehat', 'jorhut', 'your heart',
-          'जोरहाट', 'जोरहट', 'जोरहात',
-          'যোৰহাট', 'জোৰহাট', 'জোরহাট', 'যোৰহাত'
+          'tinsukia', 'tin sukia', 'tinsukiya', 'tinsukhiya', 'teen sukia', 'teen sukiya', 'teen sukhia',
+          'tiny sukia', 'tin shukia', 'tin shukriya', 'tinshukia', 'thin sukia', 'thing sukia', 'tin shockia',
+          '3 sukia', '3 sukiya', '3 sukhia', 'three sukia', 'tinsukia town',
+          'तिनसुकिया', 'तिनसुखिया', 'तीनसुकिया', 'तीनसुखिया',
+          'তিনিচুকীয়া', 'তিনিচুকিয়া', 'তিনিচুকীয়া', 'তিনসুকিয়া', 'তিনিচুকিয়া'
+        ]
+      },
+      {
+        city: 'Tezpur',
+        hiName: 'तेजपुर',
+        asName: 'তেজপুৰ',
+        aliases: [
+          'tezpur', 'tez pur', 'tejpur', 'tej pur', 'tespur', 'taspur', 'taste pur', 'taste poor',
+          'test pur', 'test poor', 'tage pur', 'page pur', 'days pur', 'stage pur', 'these poor',
+          'tej poor', 'tezpoor', 'tezpura', 'tezpore', 'taizpur',
+          'तेजपुर', 'तेज़पुर', 'तेजपूर', 'तेज़पूर', 'टेजपुर', 'तेजपुरम',
+          'তেজপুৰ', 'তেজপুর', 'তেজপুৰৰ'
+        ]
+      },
+      {
+        city: 'Golaghat',
+        hiName: 'गोलाघाट',
+        asName: 'গোলাঘাট',
+        aliases: [
+          'golaghat', 'gola ghat', 'goal ghat', 'goal guard', 'gola guard', 'gold ghat', 'go la ghat',
+          'gola god', 'gholaghat', 'kola ghat', 'cola ghat', 'golaghut', 'golaghaat', 'gola ghaat', 'gulaghat',
+          'गोलाघाट', 'गोलाघट', 'गोलाघात',
+          'গোলাঘাট', 'গলাঘাট', 'গোলাঘাটৰ'
         ]
       },
       {
@@ -2449,7 +2492,8 @@
         hiName: 'नलबाड़ी',
         asName: 'নলবাৰী',
         aliases: [
-          'nalbari', 'nal bari', 'nalbadi', 'nolbari', 'null bari', 'nalbaari',
+          'nalbari', 'nal bari', 'nalbadi', 'nolbari', 'null bari', 'nul bari', 'nil bari', 'nel bari',
+          'null body', 'nal body', 'nalbaari', 'lal bari', 'null badi', 'nor bari',
           'नलबाड़ी', 'नलबाडी', 'नलवारी', 'नलबारी',
           'নলবাৰী', 'নলবাড়ি', 'নলবাৰি', 'নলবাৰীৰ'
         ]
@@ -2459,30 +2503,124 @@
         hiName: 'बोंगाईगांव',
         asName: 'বঙাইগাঁও',
         aliases: [
-          'bongaigaon', 'bongai gaon', 'bongaigaun', 'bangaigaon', 'bungai gaon', 'bongaon',
-          'बोंगाईगांव', 'बोंगाईगाँव', 'बंगाइगांव',
+          'bongaigaon', 'bongai gaon', 'bon gai gaon', 'bongaigaun', 'bangaigaon', 'bungai gaon', 'bongaon',
+          'bongai goon', 'bonga goon', 'bongai gone', 'bonga gone', 'bongo gaon', 'bongoi gaon', 'bongaigan',
+          'bonga gaun', 'bangai goon',
+          'बोंगाईगांव', 'बोंगाईगाँव', 'बंगाइगांव', 'बोंगाई गांव',
           'বঙাইগাঁও', 'বঙ্গাইগাঁও', 'বংগাইগাঁও', 'বঙাইগাওঁ'
         ]
       },
       {
-        city: 'Golaghat',
-        hiName: 'गोलाघाट',
-        asName: 'গোলাঘাট',
+        city: 'Jorhat',
+        hiName: 'जोरहाट',
+        asName: 'যোৰহাট',
         aliases: [
-          'golaghat', 'gola ghat', 'golaghut', 'goal ghat', 'golaghaat',
-          'गोलाघाट', 'गोलाघट', 'गोलाघात',
-          'গোলাঘাট', 'গলাঘাট'
+          'jorhat', 'jor hat', 'jorhaat', 'jorehat', 'jorhut', 'your heart', 'your hat',
+          'jor heart', 'jaw hat', 'geo hat', 'joy hat', 'jore hat', 'zorhat', 'joarhat',
+          'जोरहाट', 'जोरहट', 'जोरहात',
+          'যোৰহাট', 'জোৰহাট', 'জোরহাট', 'যোৰহাত'
+        ]
+      },
+      {
+        city: 'Guwahati',
+        hiName: 'गुवाहाटी',
+        asName: 'গুৱাহাটী',
+        aliases: [
+          'guwahati', 'gohati', 'gauhati', 'guahati', 'gawahati', 'goa hati', 'go ahati', 'gua hati',
+          'gowhati', 'guwahat', 'guwahati city',
+          'गुवाहाटी', 'गोहाटी', 'गुआहाटी',
+          'গুৱাহাটী', 'গৌহাটী', 'গুয়াহাটি'
         ]
       }
     ];
 
+    function indicToLatin(input) {
+      if (!input) return '';
+      const s = String(input).normalize('NFC');
+      const map = {
+        // Devanagari vowels & matras
+        'अ':'a','आ':'aa','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au',
+        'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ँ':'n','ः':'h','्':'',
+        // Devanagari consonants
+        'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng',
+        'च':'ch','छ':'ch','ज':'j','झ':'jh','ञ':'ny',
+        'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','ड़':'d','ढ़':'rh',
+        'त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+        'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m',
+        'य':'y','र':'r','ल':'l','व':'w','श':'sh','ष':'sh','स':'s','ह':'h',
+        'क़':'k','ख़':'kh','ग़':'g','ज़':'z','फ़':'f',
+        // Assamese / Bengali vowels & matras
+        'অ':'a','আ':'aa','ই':'i','ঈ':'i','উ':'u','ঊ':'u','ঋ':'ri','এ':'e','ঐ':'ai','ও':'o','ঔ':'au',
+        'া':'a','ি':'i','ী':'i','ু':'u','ূ':'u','ৃ':'ri','ে':'e','ৈ':'ai','ো':'o','ৌ':'au','ং':'ng','ঁ':'n','ঃ':'h','্':'','্য':'y','্ৰ':'r',
+        // Assamese / Bengali consonants
+        'ক':'k','খ':'kh','গ':'g','ঘ':'gh','ঙ':'ng',
+        'চ':'ch','ছ':'ch','জ':'j','ঝ':'jh','ঞ':'ny',
+        'ট':'t','ঠ':'th','ড':'d','ঢ':'dh','ণ':'n','ড়':'r','ঢ়':'rh','ড়':'r','ঢ়':'rh',
+        'ত':'t','থ':'th','দ':'d','ধ':'dh','ন':'n','ৎ':'t',
+        'প':'p','ফ':'ph','ব':'b','ভ':'bh','ম':'m',
+        'য':'j','য়':'y','য়':'y','র':'r','ৰ':'r','ল':'l','ৱ':'w',
+        'শ':'s','ষ':'s','স':'s','হ':'h'
+      };
+      let out = '';
+      for (const ch of s) {
+        out += map[ch] !== undefined ? map[ch] : ch;
+      }
+      return out.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function toPhoneticKey(latin) {
+      if (!latin) return '';
+      let k = String(latin).toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .replace(/ph/g, 'f')
+        .replace(/bh/g, 'b')
+        .replace(/gh/g, 'g')
+        .replace(/kh/g, 'k')
+        .replace(/th/g, 't')
+        .replace(/dh/g, 'd')
+        .replace(/jh/g, 'j')
+        .replace(/sh/g, 's')
+        .replace(/ch/g, 'c')
+        .replace(/[vw]/g, 'b')
+        .replace(/z/g, 'j')
+        .replace(/q/g, 'k')
+        .replace(/aa+/g, 'a')
+        .replace(/ee+/g, 'i')
+        .replace(/oo+/g, 'u')
+        .replace(/(.)\1+/g, '$1');
+      return k;
+    }
+
     const ALL_CITY_ALIAS_FLAT = [];
     const CITY_META_BY_NAME = new Map();
+    const CITY_PHONETIC_TARGETS = [];
     for (const entry of CITY_ALIASES) {
       CITY_META_BY_NAME.set(entry.city, entry);
+      const latinTargets = new Set([entry.city.toLowerCase().replace('-', ' '), entry.city.toLowerCase().replace('-', '')]);
       for (const alias of entry.aliases) {
-        ALL_CITY_ALIAS_FLAT.push({ alias: alias.normalize('NFC').toLowerCase(), city: entry.city });
+        const cleanA = alias.normalize('NFC').toLowerCase();
+        ALL_CITY_ALIAS_FLAT.push({ alias: cleanA, city: entry.city });
+        if (/^[a-z0-9\s-]+$/.test(cleanA)) {
+          latinTargets.add(cleanA);
+          latinTargets.add(cleanA.replace(/[\s-]+/g, ''));
+        } else {
+          const lat = indicToLatin(cleanA);
+          if (lat) {
+            latinTargets.add(lat);
+            latinTargets.add(lat.replace(/[\s-]+/g, ''));
+          }
+        }
       }
+      const pKeys = new Set();
+      for (const lt of latinTargets) {
+        const pk = toPhoneticKey(lt);
+        if (pk && pk.length >= 3) pKeys.add(pk);
+      }
+      CITY_PHONETIC_TARGETS.push({
+        city: entry.city,
+        latinList: Array.from(latinTargets),
+        pKeyList: Array.from(pKeys)
+      });
     }
     ALL_CITY_ALIAS_FLAT.sort((a, b) => b.alias.length - a.alias.length);
 
@@ -2499,17 +2637,17 @@
       [/(?:सबसे कम|আটাইতকৈ কম)/gi, ' lowest '],
       [/(?:किस शहर|कहाँ|कहां|কোন চহৰ|ক’ত|কত আছে)/gi, ' which city '],
       // Assam Cities Acoustic Normalization (English ASR variations)
-      [/\b(?:nowgong|na gaon|no gone|nagoan|naogaon)\b/gi, 'nagaon'],
-      [/\b(?:debrugarh|dibrugar|dibru garh|debrogarh|debroogarh|dibrugorh)\b/gi, 'dibrugarh'],
-      [/\b(?:nal bari|nalbadi|nolbari)\b/gi, 'nalbari'],
-      [/\b(?:tejpur|taste pur|tez pur|tespur|taspur)\b/gi, 'tezpur'],
-      [/\b(?:sealchar|sil car|shilchar|silcher|silsar)\b/gi, 'silchar'],
-      [/\b(?:lakhim pur|north lakhim pur|lakhimpur|uttar lakhimpur)\b/gi, 'north lakhimpur'],
-      [/\b(?:gola ghat|golaghat)\b/gi, 'golaghat'],
-      [/\b(?:bongai gaon|bongaigaun|bangaigaon)\b/gi, 'bongaigaon'],
-      [/\b(?:tin sukia|tinsukiya|tinsukhiya)\b/gi, 'tinsukia'],
-      [/\b(?:uttar guwahati|north guwahati|guwahati north|north gohati|north guhati)\b/gi, 'north-guwahati'],
-      [/\b(?:jor hat|jorhat|jorhaat)\b/gi, 'jorhat'],
+      [/\b(?:nowgong|na gaon|no gone|now gone|now go|no go|nagoan|naogaon|nougaon|na gaun)\b/gi, 'nagaon'],
+      [/\b(?:debrugarh|dibrugar|dibru garh|debrogarh|debroogarh|dibrugorh|de bru garh|d bro garh|d bro guard|dibru guard|dibru god|debra garh|debra guard|deep ru garh|the bru garh|dibru gadh)\b/gi, 'dibrugarh'],
+      [/\b(?:nal bari|nalbadi|nolbari|null bari|nul bari|nil bari|null body|nal body)\b/gi, 'nalbari'],
+      [/\b(?:tejpur|taste pur|taste poor|test pur|test poor|tez pur|tespur|taspur|tage pur|page pur|days pur|stage pur)\b/gi, 'tezpur'],
+      [/\b(?:sealchar|sil car|shilchar|silcher|silsar|see char|sea char|chill char|shell char|still char|silk char|sil jar)\b/gi, 'silchar'],
+      [/\b(?:lakhim pur|north lakhim pur|lakhimpur|uttar lakhimpur|north lucky pur|lackhimpur|lakhim poor)\b/gi, 'north lakhimpur'],
+      [/\b(?:gola ghat|golaghat|goal ghat|goal guard|gola guard|gold ghat|go la ghat|gola god|kola ghat|cola ghat)\b/gi, 'golaghat'],
+      [/\b(?:bongai gaon|bon gai gaon|bongaigaun|bangaigaon|bongai goon|bonga goon|bongai gone|bonga gone|bongo gaon)\b/gi, 'bongaigaon'],
+      [/\b(?:tin sukia|tinsukiya|tinsukhiya|teen sukia|teen sukiya|teen sukhia|tiny sukia|tin shukia|tin shukriya|3 sukia|3 sukiya|3 sukhia|three sukia)\b/gi, 'tinsukia'],
+      [/\b(?:uttar guwahati|north guwahati|guwahati north|north gohati|north guhati|north goa hati|north go ahati|not guwahati|nor guwahati|north gowhati)\b/gi, 'north-guwahati'],
+      [/\b(?:jor hat|jorhat|jorhaat|your heart|your hat|jor heart|jaw hat|geo hat|joy hat|jore hat|joarhat)\b/gi, 'jorhat'],
       // Hinglish phrasing
       [/\b(?:kitne?|kitna|kitni)\s+(?:light|lights|battiyan|batti)\s*(?:hai|hain)?\b/gi, 'how many lights'],
       [/\b(?:me|mein|par|pe)\s+(?:kitne?|kitna)\s+light\b/gi, 'how many lights'],
@@ -2538,20 +2676,28 @@
       return 'en';
     }
 
+    const CITY_STOP_WORDS = new Set([
+      'can', 'you', 'please', 'kindly', 'show', 'me', 'open', 'locate', 'find', 'search', 'for', 'go', 'to', 'focus',
+      'zoom', 'into', 'where', 'is', 'tell', 'about', 'view', 'display', 'see', 'check', 'the', 'a', 'an', 'in', 'of',
+      'at', 'on', 'city', 'town', 'municipality', 'location', 'map', 'area', 'place', 'lights', 'light', 'assam',
+      'status', 'summary', 'all', 'points', 'here', 'there', 'now', 'hey', 'hello', 'ok', 'google',
+      'ka', 'ki', 'ke', 'ko', 'mein', 'me', 'se', 'par', 'hai', 'hain', 'kahan', 'kaha', 'dikhao', 'batao', 'kholo'
+    ]);
+
     function matchCityInText(rawText) {
       if (!rawText) return null;
       const nfcLower = String(rawText).normalize('NFC').toLowerCase().trim();
       const phonLower = normalizePhonetics(rawText);
+      const indicLatin = indicToLatin(nfcLower);
 
-      // 1. Exact alias substring match across English, Hindi (Devanagari), and Assamese/Bengali scripts
-      // Longest aliases are checked first ("North-Guwahati" before "Guwahati", "North Lakhimpur" before "Lakhimpur")
+      // 1. Exact alias substring match (longest first so North-Guwahati precedes Guwahati)
       for (const { alias, city } of ALL_CITY_ALIAS_FLAT) {
-        if (nfcLower.includes(alias) || phonLower.includes(alias)) {
+        if (nfcLower.includes(alias) || phonLower.includes(alias) || (indicLatin && indicLatin.includes(alias))) {
           return city;
         }
       }
 
-      // 2. Also check dynamically discovered lookupCities
+      // 2. Dynamic CSV lookupCities match
       for (const [cLower, cName] of lookupCities.entries()) {
         const cleanKey = cLower.replace(/[-_]+/g, ' ');
         if (nfcLower.includes(cLower) || nfcLower.includes(cleanKey) || phonLower.includes(cLower) || phonLower.includes(cleanKey)) {
@@ -2559,40 +2705,59 @@
         }
       }
 
-      // 3. Fuzzy match against Latin tokens (handles noisy TV mic transcriptions like "debrogarh", "tej poor", "silcher")
-      const cleanTokens = phonLower
-        .replace(/^(?:can you\s+)?(?:please\s+)?(?:show|open|locate|find|search|search for|go to|focus|zoom to|where is|tell me about)\s+/i, '')
-        .replace(/\b(?:city|town|municipality|location|map|lights?|assam)\b/gi, ' ')
+      // 3. Sliding n-gram & Phonetic-Skeleton matcher across English + transliterated Indic text
+      const latinSource = indicLatin && /[a-z]/.test(indicLatin) ? indicLatin : phonLower;
+      const rawTokens = latinSource
+        .replace(/[^a-z0-9\s-]/g, ' ')
         .trim()
         .split(/\s+/)
         .filter(Boolean);
+      const contentTokens = rawTokens.filter(t => !CITY_STOP_WORDS.has(t));
+      if (contentTokens.length === 0) return null;
 
-      if (cleanTokens.length > 0 && /^[a-z0-9\s-]+$/.test(cleanTokens.join(' '))) {
-        const cleanedPhrase = cleanTokens.join(' ');
-        let bestCity = null;
-        let bestSim = 0;
-        for (const entry of CITY_ALIASES) {
-          for (const alias of entry.aliases) {
-            if (!/^[a-z0-9\s-]+$/.test(alias)) continue;
-            const sim = calcStringSimilarity(cleanedPhrase, alias);
-            if (sim > bestSim) {
-              bestSim = sim;
-              bestCity = entry.city;
+      const candidatePhrases = [];
+      for (let i = 0; i < contentTokens.length; i++) {
+        candidatePhrases.push(contentTokens[i]);
+        if (i + 1 < contentTokens.length) {
+          candidatePhrases.push(contentTokens[i] + ' ' + contentTokens[i + 1]);
+          candidatePhrases.push(contentTokens[i] + contentTokens[i + 1]);
+        }
+        if (i + 2 < contentTokens.length) {
+          candidatePhrases.push(contentTokens[i] + ' ' + contentTokens[i + 1] + ' ' + contentTokens[i + 2]);
+          candidatePhrases.push(contentTokens[i] + contentTokens[i + 1] + contentTokens[i + 2]);
+        }
+      }
+
+      let bestCity = null;
+      let bestScore = 0;
+
+      for (const phrase of candidatePhrases) {
+        const cleanP = phrase.replace(/[^a-z0-9\s-]/g, '').trim();
+        if (cleanP.length < 4) continue;
+        const pKey = toPhoneticKey(cleanP);
+
+        for (const target of CITY_PHONETIC_TARGETS) {
+          for (const lt of target.latinList) {
+            const sim = calcStringSimilarity(cleanP, lt);
+            if (sim > bestScore) {
+              bestScore = sim;
+              bestCity = target.city;
             }
           }
-          // Single-token check (e.g. if user spoke "Tezpur city")
-          for (const tk of cleanTokens) {
-            if (tk.length < 4) continue;
-            const sim = calcStringSimilarity(tk, entry.city.toLowerCase().replace('-', ' '));
-            if (sim > bestSim) {
-              bestSim = sim;
-              bestCity = entry.city;
+          if (pKey.length >= 4) {
+            for (const tk of target.pKeyList) {
+              const pSim = calcStringSimilarity(pKey, tk) * 0.98;
+              if (pSim > bestScore) {
+                bestScore = pSim;
+                bestCity = target.city;
+              }
             }
           }
         }
-        if (bestCity && bestSim >= 0.74) {
-          return bestCity;
-        }
+      }
+
+      if (bestCity && bestScore >= 0.71) {
+        return bestCity;
       }
 
       return null;
@@ -2663,7 +2828,7 @@
         const utterance = new SpeechSynthesisUtterance(text);
         const targetLang = langOverride || currentVoiceLang || 'en-IN';
         utterance.lang = targetLang;
-        utterance.rate = 1.02;
+        utterance.rate = 1.0;
         utterance.pitch = 1.0;
         const voices = window.speechSynthesis.getVoices() || [];
         const base = targetLang.split('-')[0].toLowerCase();
@@ -2676,7 +2841,23 @@
       } catch (_) {}
     }
 
-    function setVoiceCard(state, title, message = '', subtext = '') {
+    function renderVoiceQuickTowns(show = false) {
+      const box = byId('voiceQuickTowns');
+      if (!box) return;
+      if (!show) {
+        box.innerHTML = '';
+        return;
+      }
+      const towns = [
+        'Dibrugarh', 'Silchar', 'Nagaon', 'Tinsukia', 'Tezpur', 'Golaghat',
+        'Nalbari', 'North-Guwahati', 'North Lakhimpur', 'Bongaigaon', 'Jorhat', 'Guwahati'
+      ];
+      box.innerHTML = towns.map(t =>
+        `<button type="button" class="voice-quick-btn" data-quick-town="${esc(t)}">${esc(t.replace('-', ' '))}</button>`
+      ).join('');
+    }
+
+    function setVoiceCard(state, title, message = '', subtext = '', showQuickTowns = false) {
       const card = byId('voiceCard');
       const badge = byId('voiceStatusBadge');
       const body = byId('voiceAnswerBody');
@@ -2689,17 +2870,30 @@
 
       if (state === 'idle') {
         card.classList.add('hidden');
+        renderVoiceQuickTowns(false);
         btn.title = 'Voice Search (Ctrl+Shift+V)';
       } else {
         card.classList.remove('hidden');
         if (message !== undefined && message !== null) body.innerHTML = message;
         sub.textContent = subtext || '';
+        renderVoiceQuickTowns(showQuickTowns);
       }
     }
 
     function setupVoiceSearch() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       const voiceBtn = byId('voiceSearchBtn');
+
+      const quickTownsBox = byId('voiceQuickTowns');
+      if (quickTownsBox) {
+        quickTownsBox.addEventListener('click', e => {
+          const btn = e.target.closest('[data-quick-town]');
+          if (!btn) return;
+          const town = btn.dataset.quickTown;
+          const res = processVoiceQueryCandidate(town);
+          if (res) executeVoiceResult(res);
+        });
+      }
 
       const muteBtn = byId('voiceMuteToggle');
       muteBtn.textContent = voiceFeedbackMuted ? '🔇' : '🔊';
@@ -2741,7 +2935,7 @@
       recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = true;
-      recognition.maxAlternatives = 10;
+      recognition.maxAlternatives = 12;
       let activeRecognitionLang = currentVoiceLang;
 
       function stopAndProcessCandidates() {
@@ -2756,10 +2950,16 @@
         if (liveTextSpoken && !candidates.includes(liveTextSpoken)) candidates.unshift(liveTextSpoken);
 
         const result = evaluateBestVoiceCandidate(candidates);
-        if (!result || result.score === 0) {
+        if (!result || result.score === 0 || (result.type === 'general' && result.score <= 40)) {
           playTone('error');
-          setVoiceCard('error', '❌ Not Found', `No matching city, panel, or road found for "<em>${esc(liveTextSpoken)}</em>".`, 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar"');
-          speakResponse('No matching city, panel or road found.');
+          setVoiceCard(
+            'error',
+            '❌ Not Recognized Clearly',
+            `Heard: "<em>${esc(liveTextSpoken || '—')}</em>". Tap any town below or speak again:`,
+            'Supports English, Hindi & Assamese accents',
+            true
+          );
+          speakResponse('Please tap a town name or speak again.');
           return;
         }
 
@@ -2771,7 +2971,13 @@
         sessionCandidates.clear();
         liveTextSpoken = '';
         playTone('start');
-        setVoiceCard('listening', '🔴 Listening...', 'Speak any city, panel or question (English / हिंदी / অসমীয়া):', 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar", "डिब्रूगढ़", "তেজপুৰ"');
+        setVoiceCard(
+          'listening',
+          '🔴 Listening...',
+          'Speak any town (Dibrugarh, Silchar, Nagaon, Tinsukia, Tezpur, Golaghat, Nalbari, North Guwahati, Bongaigaon, Jorhat) or tap below:',
+          'Supports English / हिंदी / অসমীয়া',
+          true
+        );
       };
 
       recognition.onresult = event => {
@@ -2792,28 +2998,28 @@
         if (liveTextSpoken) {
           byId('searchInput').value = liveTextSpoken;
           byId('clearSearch').style.display = 'flex';
-          setVoiceCard('listening', '🎙️ Hearing you...', `<em>"${esc(liveTextSpoken)}"</em>`, 'Processing location…');
+          setVoiceCard('listening', '🎙️ Hearing you...', `<em>"${esc(liveTextSpoken)}"</em>`, 'Matching location…', true);
         }
 
         clearTimeout(silenceTimer);
         if (finalText.trim()) {
           silenceTimer = setTimeout(() => {
             if (isListening) stopAndProcessCandidates();
-          }, 120);
+          }, 220);
         } else {
-          // If interim result already matches an unambiguous city name, auto-finalize smoothly after 950ms
           const quickCity = liveTextSpoken ? matchCityInText(liveTextSpoken) : null;
           silenceTimer = setTimeout(() => {
             if (isListening) stopAndProcessCandidates();
-          }, quickCity ? 950 : 1500);
+          }, quickCity ? 1050 : 1650);
         }
       };
 
       recognition.onerror = event => {
         clearTimeout(silenceTimer);
-        // Automatic browser fallback for Assamese (as-IN -> bn-IN -> en-IN) on Smart TVs / Desktop
         if (event.error === 'language-not-supported') {
-          const fallbackLang = activeRecognitionLang === 'as-IN' ? 'bn-IN' : (activeRecognitionLang !== 'en-IN' ? 'en-IN' : '');
+          const fallbackLang = activeRecognitionLang === 'as-IN'
+            ? 'bn-IN'
+            : (activeRecognitionLang === 'bn-IN' ? 'hi-IN' : (activeRecognitionLang !== 'en-IN' ? 'en-IN' : ''));
           if (fallbackLang) {
             activeRecognitionLang = fallbackLang;
             try {
@@ -2828,13 +3034,13 @@
         isListening = false;
         playTone('error');
         if (event.error === 'not-allowed') {
-          setVoiceCard('error', '❌ Error', 'Microphone permission required. Please allow microphone access in your browser address bar.', '');
+          setVoiceCard('error', '❌ Mic Blocked', 'Microphone permission required. Allow mic access or tap a town below:', '', true);
           speakResponse('Microphone permission required.');
         } else if (event.error === 'no-speech') {
-          setVoiceCard('error', '❌ Please try again', 'No voice detected. Please click the mic and speak clearly.', '');
+          setVoiceCard('error', '❌ No Voice Heard', 'Did not catch audio. Click mic to speak or tap a town below:', '', true);
           speakResponse('Please try again.');
         } else {
-          setVoiceCard('error', '❌ Error', `Voice error: ${event.error}`, 'Please click mic to try again.');
+          setVoiceCard('error', '❌ Voice Issue', `Error: ${event.error}. Tap a town below or click mic again:`, '', true);
         }
       };
 
@@ -2859,12 +3065,10 @@
           }
         } else {
           try {
-            // If user selected Assamese (as-IN) and browser prefers bn-IN/as-IN, start with currentVoiceLang
             activeRecognitionLang = currentVoiceLang;
             recognition.lang = currentVoiceLang;
             recognition.start();
           } catch (e) {
-            console.warn('Voice start:', e);
             try {
               recognition.stop();
               setTimeout(() => { try { recognition.start(); } catch (_) {} }, 150);
@@ -2912,7 +3116,6 @@
       return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|rank|ranking|compare|summary|report|overview|breakdown|city[\s-]?wise|each city|per panel|average|avg|load|overload|overloaded|surveyor|executive|sabse|kis city|kis shahar|kitne|kitna|kaun)\b/i.test(lower)
         || /\?$/.test(lower);
     }
-
     function computeAssamAnalytics() {
       let totalLights = 0, totalCcmsLights = 0, totalPanels = 0, totalPoles = 0, totalSingleDec = 0, totalDoubleDec = 0;
       const cities = new Map();
@@ -3899,6 +4102,10 @@
       const assetCounts = new Map();
       let totalAllLights = 0;
 
+      for (const entry of CITY_ALIASES) {
+        if (!assetCounts.has(entry.city)) assetCounts.set(entry.city, 0);
+      }
+
       allRecords.forEach(r => {
         assetCounts.set(r.city, (assetCounts.get(r.city) || 0) + 1);
         if (r.kind !== 'panel' && r.kind !== 'pole') {
@@ -3913,9 +4120,9 @@
         return a.localeCompare(b);
       });
 
-      const displayTotalLights = totalAllLights || CANONICAL_TOTAL_LIGHTS;
+      const displayTotalLights = totalAllLights;
 
-      byId('citySelect').innerHTML = `<option value="">All 11 Cities (${displayTotalLights.toLocaleString()} lights)</option>` +
+      byId('citySelect').innerHTML = `<option value="">All Cities (${displayTotalLights.toLocaleString()} lights)</option>` +
         cities.map(c => {
           const lCnt = lightCounts.get(c) || 0;
           return `<option value="${esc(c)}">${esc(c.replace('-', ' '))} (${lCnt.toLocaleString()} lights)</option>`;
@@ -3926,14 +4133,13 @@
       }
 
       const activeCity = byId('citySelect').value || '';
-      const chips = cities.filter(c => c !== 'Unassigned');
+      const chips = cities.filter(c => c !== 'Unassigned' && ((assetCounts.get(c) || 0) > 0 || allRecords.length === 0));
       byId('cityChips').innerHTML = `<button class="city-chip${activeCity === '' ? ' active' : ''}" type="button" data-city=""><span>All Cities</span> <span class="city-chip-cnt">(${displayTotalLights.toLocaleString()})</span></button>` +
         chips.map(c => {
           const lCnt = lightCounts.get(c) || 0;
           return `<button class="city-chip${activeCity === c ? ' active' : ''}" type="button" data-city="${esc(c)}"><span>${esc(c.replace('-', ' '))}</span> <span class="city-chip-cnt">(${lCnt.toLocaleString()})</span></button>`;
         }).join('');
     }
-
     function applyFilters(zoomToFit) {
       const city = byId('citySelect').value;
       const query = byId('searchInput').value.toLowerCase().trim();
@@ -3956,12 +4162,12 @@
 
       // Update active visual state on top stats & sidebar stats
       const topLightsEl = byId('topStatLights');
-      if (topLightsEl) topLightsEl.closest('.top-stat').classList.toggle('active', activeLegendFilter === 'light');
+      if (topLightsEl) topLightsEl.closest('.top-stat').classList.toggle('active', activeLegendFilter === 'all-lights' || activeLegendFilter === 'light');
       const topPanelsEl = byId('topStatPanels');
       if (topPanelsEl) topPanelsEl.closest('.top-stat').classList.toggle('active', activeLegendFilter === 'panel');
 
       const sideLightsEl = byId('statLights');
-      if (sideLightsEl) sideLightsEl.closest('.stat').classList.toggle('active', activeLegendFilter === 'light');
+      if (sideLightsEl) sideLightsEl.closest('.stat').classList.toggle('active', activeLegendFilter === 'all-lights' || activeLegendFilter === 'light');
       const sidePanelsEl = byId('statPanels');
       if (sidePanelsEl) sidePanelsEl.closest('.stat').classList.toggle('active', activeLegendFilter === 'panel');
 
