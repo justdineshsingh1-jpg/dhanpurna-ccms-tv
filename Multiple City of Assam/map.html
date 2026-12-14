@@ -1136,7 +1136,7 @@
       .top-stat-value { font-size: 13.5px; }
       .top-actions { gap: 4px; margin-left: auto; width: auto; }
       .top-actions .btn { min-height: 34px; height: 34px; padding: 0 9px; font-size: 11.5px; }
-      #fullscreenBtn, 
+      #fullscreenBtn { display: none !important; }
 
       /* Mobile Floating Map Controls */
       .map-search-control {
@@ -1180,6 +1180,129 @@
         display: none;
       }
     }
+
+    /* Responsive label helper & mobile touch/layout optimizations */
+    .hide-mobile { display: inline; }
+    @media (max-width: 768px) {
+      .hide-mobile { display: none !important; }
+      #fullscreenBtn {
+        display: none !important;
+      }
+      .topbar {
+        min-height: 50px;
+        padding: 6px 10px;
+        gap: 6px;
+        flex-wrap: nowrap;
+      }
+      .brand {
+        gap: 8px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .brand-title {
+        min-width: 0;
+      }
+      .brand h1 {
+        font-size: 13.5px;
+        max-width: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .top-stats {
+        display: none !important;
+      }
+      .top-actions {
+        gap: 5px;
+        flex-shrink: 0;
+      }
+      .top-actions .btn {
+        height: 36px;
+        min-height: 36px;
+        padding: 0 10px;
+        font-size: 12px;
+        border-radius: 8px;
+      }
+      #uploadCsvBtn {
+        min-width: auto !important;
+      }
+      .map-search-control .search {
+        height: 44px;
+        font-size: 16px;
+        padding: 0 74px 0 38px;
+      }
+      .map-search-control .clear-search {
+        right: 40px;
+        top: 8px;
+      }
+      .map-search-control .voice-search-btn {
+        right: 5px;
+        top: 6px;
+      }
+      .basemap-control {
+        top: 62px;
+        left: 10px;
+      }
+      .map-layer-btn {
+        min-width: 60px;
+        height: 32px;
+        font-size: 12px;
+      }
+      .voice-card {
+        max-height: 62dvh;
+        overflow-y: auto;
+        padding: 12px;
+      }
+      .voice-quick-btn {
+        padding: 6px 11px;
+        font-size: 12px;
+        min-height: 32px;
+      }
+      .stats {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .stat {
+        padding: 8px 6px;
+      }
+      .stat-label { font-size: 9.5px; }
+      .stat-value { font-size: 16px; }
+      .select-box,
+      .road-search-input {
+        font-size: 16px !important;
+        height: 40px;
+      }
+      .legend-item {
+        min-height: 38px;
+      }
+      .road-button {
+        min-height: 40px;
+      }
+      .leaflet-popup-content-wrapper {
+        max-width: 86vw !important;
+      }
+      .popup {
+        min-width: 200px;
+        max-width: 78vw;
+      }
+      .popup-btn {
+        min-height: 38px;
+        width: 100%;
+        font-size: 12.5px;
+      }
+      .drop-card {
+        width: min(92vw, 400px);
+        padding: 22px 18px;
+      }
+      .leaflet-bottom.leaflet-right {
+        margin-bottom: 10px;
+      }
+    }
+    @media (max-width: 420px) {
+      .brand h1 { font-size: 12.5px; }
+      .top-actions .btn { padding: 0 8px; font-size: 11.5px; }
+    }
+
 
     .voice-subtext {
       font-size: 11px;
@@ -1304,14 +1427,12 @@
           </div>
         </div>
 
-        <button class="btn" id="resetBtn" type="button" title="Reset filters and map view">↻ Reset View</button>
+        <button class="btn" id="resetBtn" type="button" title="Reset filters and map view">↻<span class="hide-mobile"> Reset View</span></button>
         <button class="btn" id="fullscreenBtn" type="button" title="Toggle Fullscreen TV Mode">⛶ Fullscreen</button>
         <button class="btn" id="toggleDashboardBtn" type="button" aria-expanded="false" title="Show or hide filters and stats sidebar">Filters</button>
         <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none">
-        <button class="btn btn-primary" id="uploadCsvBtn" type="button" title="Upload or replace saved CSV file">
-          ↑ Upload CSV
-        </button>
-        <button class="btn" id="lockAppBtn" type="button" title="Lock portal and return to login page">🔒 Lock</button>
+        <button class="btn btn-primary" id="uploadCsvBtn" type="button" title="Upload or replace saved CSV file">↑ <span class="hide-mobile">Upload </span>CSV</button>
+        <button class="btn" id="lockAppBtn" type="button" title="Lock portal and return to login page">🔒<span class="hide-mobile"> Lock</span></button>
       </div>
     </header>
 
@@ -1709,7 +1830,9 @@
       const lbl = byId('fileMetaLabel');
       if (lbl) lbl.textContent = `📁 ${name} · ${count.toLocaleString()} assets · Saved (${timeLabel})`;
       const uploadBtn = byId('uploadCsvBtn');
-      if (uploadBtn) uploadBtn.textContent = count > 0 ? '↑ Replace CSV' : '↑ Upload CSV';
+      if (uploadBtn) uploadBtn.innerHTML = count > 0
+        ? '↑ <span class="hide-mobile">Replace </span>CSV'
+        : '↑ <span class="hide-mobile">Upload </span>CSV';
     }
 
     function showManualUploadPrompt(msg) {
