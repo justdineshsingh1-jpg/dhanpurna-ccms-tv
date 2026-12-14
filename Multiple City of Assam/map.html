@@ -1300,6 +1300,12 @@
         margin-bottom: 10px;
       }
     }
+    .city-chips::-webkit-scrollbar-button {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    }
     @media (max-width: 420px) {
       .brand h1 { font-size: 12.5px; }
       .top-actions .btn { padding: 0 8px; font-size: 11.5px; }
@@ -1574,7 +1580,6 @@
     // Geographic Latitude & Longitude coordinates for each City / Municipality
     const cityLocations = {
       "Bongaigaon": { lat: 26.4775, lng: 90.5584, zoom: 14 },
-      "Guwahati": { lat: 26.1445, lng: 91.7362, zoom: 14 },
       "North-Guwahati": { lat: 26.1950, lng: 91.7100, zoom: 14 },
       "North Guwahati": { lat: 26.1950, lng: 91.7100, zoom: 14 },
       "Tezpur": { lat: 26.6528, lng: 92.7926, zoom: 14 },
@@ -1885,6 +1890,7 @@
                 fileName: 'Preloaded Assam Multi-City CSV',
                 savedAt: nowStr,
                 isDefault: true,
+                version: 2,
                 records: allRecords
               });
               byId('uploadOverlay').classList.add('hidden');
@@ -1925,7 +1931,7 @@
       SPRITES.init();
 
       const cached = await loadDatasetFromCache();
-      if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
+      if (cached && Array.isArray(cached.records) && cached.records.length > 0 && (!cached.isDefault || cached.version === 2)) {
         hasCachedCsv = true;
         allRecords = cached.records;
         updateHeaderInfo(cached.fileName || 'Saved Survey CSV', allRecords.length, cached.savedAt || 'local');
@@ -2705,17 +2711,6 @@
           'जोरहाट', 'जोरहट', 'जोरहात',
           'যোৰহাট', 'জোৰহাট', 'জোরহাট', 'যোৰহাত'
         ]
-      },
-      {
-        city: 'Guwahati',
-        hiName: 'गुवाहाटी',
-        asName: 'গুৱাহাটী',
-        aliases: [
-          'guwahati', 'gohati', 'gauhati', 'guahati', 'gawahati', 'goa hati', 'go ahati', 'gua hati',
-          'gowhati', 'guwahat', 'guwahati city',
-          'गुवाहाटी', 'गोहाटी', 'गुआहाटी',
-          'গুৱাহাটী', 'গৌহাটী', 'গুয়াহাটি'
-        ]
       }
     ];
 
@@ -3035,7 +3030,7 @@
       }
       const towns = [
         'Dibrugarh', 'Silchar', 'Nagaon', 'Tinsukia', 'Tezpur', 'Golaghat',
-        'Nalbari', 'North-Guwahati', 'North Lakhimpur', 'Bongaigaon', 'Jorhat', 'Guwahati'
+        'Nalbari', 'North-Guwahati', 'North Lakhimpur', 'Bongaigaon', 'Jorhat'
       ];
       box.innerHTML = towns.map(t =>
         `<button type="button" class="voice-quick-btn" data-quick-town="${esc(t)}">${esc(t.replace('-', ' '))}</button>`
@@ -4107,6 +4102,9 @@
         if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
         clearActiveCircuit(false);
         applyFilters(true);
+        if (window.innerWidth <= 768 && !document.body.classList.contains('dashboard-hidden')) {
+          toggleDashboardPanels();
+        }
       });
 
       const searchInput = byId('searchInput');
@@ -4157,8 +4155,10 @@
       });
 
       const chipsEl = byId('cityChips');
+      let chipDragMoved = false;
       chipsEl.addEventListener('click', e => {
-        const chip = e.target.closest('.chip');
+        if (chipDragMoved) { chipDragMoved = false; return; }
+        const chip = e.target.closest('.city-chip[data-city]');
         if (!chip) return;
         byId('citySelect').value = chip.dataset.city;
         activeLegendFilter = '';
@@ -4166,11 +4166,15 @@
         if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
         clearActiveCircuit(false);
         applyFilters(true);
+        if (window.innerWidth <= 768 && !document.body.classList.contains('dashboard-hidden')) {
+          toggleDashboardPanels();
+        }
       });
 
       let isChipDrag = false, chipStartX = 0, chipScrollLeft = 0;
       chipsEl.addEventListener('mousedown', e => {
         isChipDrag = true;
+        chipDragMoved = false;
         chipStartX = e.pageX - chipsEl.offsetLeft;
         chipScrollLeft = chipsEl.scrollLeft;
       });
@@ -4178,10 +4182,19 @@
       chipsEl.addEventListener('mouseleave', () => { isChipDrag = false; });
       chipsEl.addEventListener('mousemove', e => {
         if (!isChipDrag) return;
-        e.preventDefault();
         const x = e.pageX - chipsEl.offsetLeft;
-        chipsEl.scrollLeft = chipScrollLeft - (x - chipStartX) * 1.5;
+        if (Math.abs(x - chipStartX) > 5) {
+          chipDragMoved = true;
+          e.preventDefault();
+          chipsEl.scrollLeft = chipScrollLeft - (x - chipStartX) * 1.5;
+        }
       });
+      chipsEl.addEventListener('wheel', e => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          chipsEl.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
 
       const roadSearch = byId('roadSearchInput');
       roadSearch.addEventListener('input', () => {
@@ -4278,8 +4291,10 @@
       const assetCounts = new Map();
       let totalAllLights = 0;
 
-      for (const entry of CITY_ALIASES) {
-        if (!assetCounts.has(entry.city)) assetCounts.set(entry.city, 0);
+      if (allRecords.length === 0) {
+        for (const entry of CITY_ALIASES) {
+          if (!assetCounts.has(entry.city)) assetCounts.set(entry.city, 0);
+        }
       }
 
       allRecords.forEach(r => {
