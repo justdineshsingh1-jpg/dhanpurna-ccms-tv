@@ -1424,8 +1424,8 @@
             <div id="uploadStatusText" style="margin-top:8px;font-size:12px;color:#64748b;">Drag &amp; drop a .csv file here or click below</div>
             <div class="upload-actions-row">
               <button class="btn btn-primary" id="manualSelectBtn" type="button">📁 Choose CSV File</button>
+              <button class="btn-ghost" id="resetDefaultBtn" type="button" style="display:none;">↻ Load Default Data</button>
               <button class="btn-ghost" id="cancelUploadBtn" type="button" style="display:none;">Cancel</button>
-              <button class="btn-danger-soft" id="clearCacheBtn" type="button" style="display:none;">🗑 Clear Saved CSV</button>
             </div>
           </div>
         </div>
@@ -1715,14 +1715,78 @@
     function showManualUploadPrompt(msg) {
       byId('overlayTitle').textContent = allRecords.length > 0 ? 'Replace Survey CSV' : 'Upload Assam Survey CSV';
       byId('overlayDesc').textContent = msg ||
-        'Upload your CSV file once — it saves inside this browser so you do not need to upload it again on future logins.';
+        'Upload your own CSV file to update this browser view — or click Load Default Data to restore the preloaded dataset.';
       byId('uploadOverlay').classList.remove('hidden');
       byId('manualSelectBtn').style.display = 'inline-flex';
       byId('cancelUploadBtn').style.display = allRecords.length > 0 ? 'inline-block' : 'none';
-      byId('clearCacheBtn').style.display = hasCachedCsv ? 'inline-block' : 'none';
+      byId('resetDefaultBtn').style.display = 'inline-block';
       byId('progressBar').style.display = 'none';
       byId('progressFill').style.width = '0%';
       byId('uploadStatusText').textContent = 'Drag & drop a .csv file here or click below';
+    }
+
+    async function loadDefaultBundledCsv(forceReset = false) {
+      try {
+        byId('uploadOverlay').classList.remove('hidden');
+        byId('overlayTitle').textContent = 'Loading Assam Multi-City Map…';
+        byId('overlayDesc').textContent = 'Preparing preloaded survey inventory (9,900+ assets)…';
+        byId('manualSelectBtn').style.display = 'none';
+        byId('cancelUploadBtn').style.display = 'none';
+        byId('resetDefaultBtn').style.display = 'none';
+        byId('progressBar').style.display = 'block';
+        byId('progressFill').style.width = '40%';
+        byId('uploadStatusText').textContent = 'Fetching bundled survey dataset…';
+
+        const resp = await fetch('./data.csv', { cache: forceReset ? 'no-cache' : 'default' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const csvText = await resp.text();
+        byId('progressFill').style.width = '75%';
+
+        return await new Promise(resolve => {
+          Papa.parse(csvText, {
+            header: true,
+            skipEmptyLines: true,
+            complete: async results => {
+              const parsed = normalizeCsvRows(results.data || []);
+              if (parsed.length === 0) {
+                showManualUploadPrompt('Default dataset had no valid coordinates. Upload a CSV file below:');
+                resolve(false);
+                return;
+              }
+              allRecords = parsed;
+              hasCachedCsv = true;
+              const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              await saveDatasetToCache({
+                fileName: 'Preloaded Assam Multi-City CSV',
+                savedAt: nowStr,
+                isDefault: true,
+                records: allRecords
+              });
+              byId('uploadOverlay').classList.add('hidden');
+              updateHeaderInfo('Preloaded Multi-City Survey', allRecords.length, nowStr);
+              byId('citySelect').value = '';
+              byId('searchInput').value = '';
+              byId('clearSearch').style.display = 'none';
+              activeLegendFilter = '';
+              clearActiveCircuit(false);
+              buildSearchCatalog();
+              buildCityControls();
+              applyFilters(true);
+              showToast(`✅ Loaded ${allRecords.length.toLocaleString()} Assam multi-city assets`);
+              resolve(true);
+            },
+            error: () => {
+              showManualUploadPrompt('Could not parse preloaded CSV. Upload a CSV file below:');
+              resolve(false);
+            }
+          });
+        });
+      } catch (err) {
+        buildCityControls();
+        updateHeaderInfo('No CSV Loaded', 0, '—');
+        showManualUploadPrompt('Upload your survey CSV once (saved automatically for next visits).');
+        return false;
+      }
     }
 
     async function initApp() {
@@ -1747,11 +1811,7 @@
         const elapsedMs = Math.max(1, Math.round(performance.now() - tStart));
         showToast(`⚡ Loaded ${allRecords.length.toLocaleString()} saved assets in ${elapsedMs}ms`);
       } else {
-        hasCachedCsv = false;
-        allRecords = [];
-        buildCityControls();
-        updateHeaderInfo('No CSV Loaded', 0, '—');
-        showManualUploadPrompt();
+        await loadDefaultBundledCsv(false);
       }
     }
     // =========================================================================
@@ -3746,18 +3806,9 @@
         byId('uploadOverlay').classList.add('hidden');
       });
 
-      byId('clearCacheBtn').addEventListener('click', async () => {
+      byId('resetDefaultBtn').addEventListener('click', async () => {
         await clearDatasetFromCache();
-        hasCachedCsv = false;
-        allRecords = [];
-        filteredList = [];
-        activePanelKey = '';
-        activeLegendFilter = '';
-        clearActiveCircuit(false);
-        if (bulkCanvasLayer) bulkCanvasLayer.redraw();
-        updateStatsAndRoads([]);
-        updateHeaderInfo('No CSV Loaded', 0, '—');
-        showManualUploadPrompt('Saved CSV cleared. Please upload a CSV file.');
+        await loadDefaultBundledCsv(true);
       });
 
       byId('lockAppBtn').addEventListener('click', () => {
@@ -4050,7 +4101,7 @@
       byId('overlayDesc').textContent = 'Preparing coordinates, panels, roads, and search index…';
       byId('manualSelectBtn').style.display = 'none';
       byId('cancelUploadBtn').style.display = 'none';
-      byId('clearCacheBtn').style.display = 'none';
+      byId('resetDefaultBtn').style.display = 'none';
       byId('progressBar').style.display = 'block';
       byId('progressFill').style.width = '30%';
       byId('uploadStatusText').textContent = `Reading "${file.name}"…`;
