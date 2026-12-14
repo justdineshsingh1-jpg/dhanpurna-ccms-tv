@@ -1,0 +1,4664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Multiple City of Assam · Custom Streetlight GIS Portal</title>
+  <link rel="stylesheet" href="../vendor/leaflet.css">
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #64748b;
+      --paper: #ffffff;
+      --canvas: #f8fafc;
+      --line: #e2e8f0;
+      --blue: #0284c7;
+      --blue-hover: #0369a1;
+      --green: #16a34a;
+      --panel-orange: #ea580c;
+      --red: #dc2626;
+      --yellow: #f59e0b;
+      --purple: #7c3aed;
+      --shadow-sm: 0 1px 3px rgba(15,23,42,.08);
+      --shadow-md: 0 4px 14px rgba(15,23,42,.10);
+      --shadow-lg: 0 10px 28px rgba(15,23,42,.15);
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--ink);
+      background: var(--canvas);
+      overflow: hidden;
+    }
+    .app {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    /* Top Navigation Header */
+    .topbar {
+      min-height: 64px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 18px;
+      z-index: 500;
+      box-shadow: var(--shadow-sm);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+      display: grid;
+      place-items: center;
+      color: var(--blue);
+      box-shadow: 0 2px 6px rgba(2,132,199,.2);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      display: flex;
+      flex-direction: column;
+    }
+    .brand h1 {
+      font-size: 16px;
+      margin: 0;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      color: #0f172a;
+    }
+    .brand p {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin: 1px 0 0;
+      font-weight: 500;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
+      flex-wrap: nowrap;
+    }
+
+    /* Header Stat Pills */
+    .top-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .top-stat {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 5px 12px;
+      min-height: 40px;
+    }
+    .top-stat-icon {
+      font-size: 17px;
+      line-height: 1;
+    }
+    .top-stat-icon.panel-icon-p {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--panel-orange);
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      box-shadow: 0 2px 4px rgba(234,88,12,.3);
+    }
+    .top-stat-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .top-stat-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      line-height: 1.1;
+    }
+    .top-stat-value {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .top-stat-value.green { color: var(--green); }
+    .top-stat-value.red { color: var(--red); }
+
+    .btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 9px;
+      font-weight: 650;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--ink);
+      transition: all .15s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.2;
+    }
+    .btn:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .btn-primary {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+    .btn-primary:hover {
+      background: var(--blue-hover);
+      border-color: var(--blue-hover);
+    }
+    #uploadCsvBtn {
+      white-space: nowrap;
+      min-width: 105px;
+    }
+
+    /* Workspace Layout */
+    .workspace {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      position: relative;
+    }
+    .dashboard-hidden .workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .dashboard-hidden .sidebar {
+      display: none;
+    }
+    .sidebar-backdrop {
+      display: none;
+    }
+    .mobile-sidebar-header {
+      display: none;
+    }
+    .sidebar {
+      background: var(--paper);
+      border-right: 1px solid var(--line);
+      overflow-y: auto;
+      padding: 16px;
+      z-index: 400;
+      scrollbar-width: thin;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #f8fafc;
+    }
+    .stat-label {
+      display: block;
+      font-size: 10.5px;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .stat-value {
+      display: block;
+      margin-top: 3px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+    }
+    .stat-value.red { color: var(--red); }
+    .stat-value.green { color: var(--green); }
+    .stat-value.orange { color: var(--panel-orange); }
+
+    .field-label {
+      display: block;
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 750;
+      margin: 8px 0 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    /* Floating Map Controls & Search Assistant */
+    .basemap-control {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 650;
+      display: flex;
+      align-items: center;
+      background: rgba(255, 255, 255, .97);
+      border: 1px solid rgba(0, 0, 0, .12);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+      border-radius: 6px;
+      padding: 3px;
+    }
+    .map-layer-btn {
+      min-width: 68px;
+      height: 32px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: #475569;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .12s, color .12s;
+    }
+    .map-layer-btn[aria-pressed="true"], .map-layer-btn.active {
+      background: #e8f2ff;
+      color: #0b57d0;
+      font-weight: 700;
+    }
+    .map-layer-btn:focus-visible { outline: 2px solid #0d6efd; outline-offset: 1px; }
+
+    .map-search-control {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 650;
+      width: min(540px, calc(100% - 210px));
+    }
+    .search-wrap {
+      position: relative;
+    }
+    .map-search-control .search {
+      width: 100%;
+      height: 42px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 0 74px 0 42px;
+      font-size: 14px;
+      outline: none;
+      background: rgba(255, 255, 255, .98);
+      color: #0f172a;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, .14);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .map-search-control .search:focus {
+      border-color: #0284c7;
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, .2), 0 2px 10px rgba(15, 23, 42, .14);
+    }
+    .map-search-control .search-icon {
+      position: absolute;
+      left: 14px;
+      top: 12px;
+      width: 18px;
+      height: 18px;
+      color: #64748b;
+      pointer-events: none;
+    }
+    .map-search-control .clear-search {
+      position: absolute;
+      right: 40px;
+      top: 7px;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+      display: none;
+      font-size: 18px;
+      border-radius: 5px;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .map-search-control .clear-search:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .map-search-control .voice-search-btn {
+      position: absolute;
+      top: 5px;
+      right: 6px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #475569;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all .2s ease;
+      z-index: 5;
+    }
+    .map-search-control .voice-search-btn:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+      transform: scale(1.05);
+    }
+    .voice-search-btn.listening {
+      background: #dc2626 !important;
+      color: #ffffff !important;
+      border-color: #b91c1c;
+      box-shadow: 0 0 12px rgba(220, 38, 38, .6);
+      animation: micPulse 1.4s infinite;
+    }
+    .voice-search-btn.listening .mic-pulse {
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid #ef4444;
+      animation: rippleWave 1.4s infinite cubic-bezier(0, .2, .8, 1);
+      pointer-events: none;
+    }
+    .voice-search-btn.processing {
+      background: #0284c7 !important;
+      color: #ffffff !important;
+      animation: micRotate 1s linear infinite;
+    }
+    .voice-search-btn.success {
+      background: #16a34a !important;
+      color: #ffffff !important;
+    }
+    .voice-search-btn.error {
+      background: #dc2626 !important;
+      color: #ffffff !important;
+    }
+    @keyframes micPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+    }
+    @keyframes rippleWave {
+      0% { transform: scale(.9); opacity: 1; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+    @keyframes micRotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Voice Feedback Floating Popover Card */
+    .voice-card {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      background: rgba(255, 255, 255, .98);
+      backdrop-filter: blur(8px);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, .2), 0 8px 10px -6px rgba(15, 23, 42, .1);
+      z-index: 680;
+      transition: all .25s ease;
+      animation: slideDown .25s ease-out;
+    }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .voice-card.hidden { display: none; }
+    .voice-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .voice-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 750;
+      line-height: 1.2;
+    }
+    .voice-status-badge.idle { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .voice-status-badge.listening { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .voice-status-badge.processing { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .voice-status-badge.success { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .voice-status-badge.error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+    .voice-tools {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .voice-tool-btn {
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      cursor: pointer;
+      transition: .15s;
+    }
+    .voice-tool-btn:hover { background: #e2e8f0; }
+    .voice-close-btn {
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 17px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .voice-close-btn:hover { background: #e2e8f0; color: #0f172a; }
+
+    .voice-card-body {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+      line-height: 1.5;
+      max-height: 48vh;
+      overflow-y: auto;
+    }
+    .voice-subtext {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+    .visually-hidden {
+      position: absolute !important;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Auto-Complete Dropdown */
+    .search-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 1200;
+      background: #fff;
+      border: 1px solid rgba(0,0,0,.15);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+      max-height: 290px;
+      overflow-y: auto;
+      display: none;
+      padding: 4px 0;
+    }
+    .search-dropdown.show { display: block; }
+    .dropdown-header {
+      padding: 6px 12px 4px;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+      color: #64748b;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .dropdown-header:first-child { border-top: none; }
+    .dropdown-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 12px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      font-size: 12.5px;
+      color: #1e293b;
+      cursor: pointer;
+      transition: background .1s;
+    }
+    .dropdown-item:hover, .dropdown-item.active {
+      background: var(--blue);
+      color: #fff;
+    }
+    .dropdown-item:hover .item-badge, .dropdown-item.active .item-badge {
+      background: rgba(255,255,255,.25);
+      color: #fff;
+    }
+    .dropdown-item:hover .item-sub, .dropdown-item.active .item-sub {
+      color: rgba(255,255,255,.88);
+    }
+    .item-main { min-width: 0; flex: 1; }
+    .item-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font-weight: 600; }
+    .item-sub { font-size: 11px; color: #64748b; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-badge {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      font-weight: 750;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: #e2e8f0;
+      color: #475569;
+    }
+    .dropdown-empty { padding: 12px; font-size: 12.5px; color: #64748b; text-align: center; }
+
+    /* City Navigator Chips - Single Line with Horizontal Scroll */
+    .city-chips-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+    }
+    .city-chips {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px 2px 8px;
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+    }
+    .city-chips::-webkit-scrollbar {
+      height: 5px;
+    }
+    .city-chips::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .city-chips::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .city-chips::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .city-chip {
+      flex: 0 0 auto;
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 20px;
+      font-size: 11.5px;
+      font-weight: 650;
+      color: #475569;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all .15s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .city-chip:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .city-chip.active {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+      box-shadow: 0 2px 6px rgba(2, 132, 199, .25);
+    }
+    .city-chip-cnt {
+      font-size: 10px;
+      opacity: 0.85;
+      font-weight: 700;
+    }
+    .city-chip.active .city-chip-cnt {
+      opacity: 0.95;
+      color: #e0e7ff;
+    }
+
+    /* Filter Controls */
+    .select-box {
+      height: 38px;
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: var(--paper);
+      padding: 0 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+    }
+    .filter-row select {
+      height: 34px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0 8px;
+      font-size: 12px;
+      background: var(--paper);
+      max-width: 180px;
+    }
+    .filter-row input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+
+    /* Active Circuit Banner */
+    .circuit-banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #dcfce7;
+      border: 1.5px solid #86efac;
+      color: #14532d;
+      font-size: 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, .1);
+    }
+    .circuit-banner.active { display: flex; }
+    .circuit-reset {
+      border: 1px solid #16a34a;
+      background: #fff;
+      color: #15803d;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    .circuit-reset:hover { background: #16a34a; color: #fff; }
+
+    /* Legend */
+    .legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 650;
+      color: #334155;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 6px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      border: 1.5px solid transparent;
+      background: transparent;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 650;
+      color: #334155;
+      text-align: left;
+      transition: background .15s, border-color .15s, box-shadow .15s, transform .12s;
+    }
+    .legend-item:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      transform: translateY(-1px);
+    }
+    .legend-item.active {
+      background: #eff6ff;
+      border-color: #0284c7;
+      color: #0369a1;
+      font-weight: 800;
+      box-shadow: 0 1px 6px rgba(2, 132, 199, .22);
+    }
+    .legend-item:focus-visible {
+      outline: 2px solid #0284c7;
+      outline-offset: 1px;
+    }
+    .legend-svg { width: 24px; height: 24px; display: grid; place-items: center; flex-shrink: 0; }
+    .legend-svg svg { width: 22px; height: 22px; display: block; }
+
+    /* Interactive Top & Sidebar Stat Cards */
+    .top-stat, .stat {
+      cursor: pointer;
+      user-select: none;
+      transition: all .15s ease;
+    }
+    .top-stat:hover, .stat:hover {
+      border-color: #0284c7;
+      background: #f0f9ff;
+      transform: translateY(-1px);
+    }
+    .top-stat.active, .stat.active {
+      border-color: #0284c7 !important;
+      background: #e0f2fe !important;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, .25) !important;
+    }
+
+    /* Road Search & List */
+    .section-title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-top: 6px;
+    }
+    .section-title h3 { font-size: 12.5px; margin: 0; font-weight: 750; }
+    .section-title span { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .road-search-box {
+      position: relative;
+      margin-bottom: 6px;
+    }
+    .road-search-input {
+      width: 100%;
+      height: 34px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0 26px 0 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    .road-search-clear {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 15px;
+      display: none;
+    }
+    .road-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 220px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+    .road-button {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 9px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      color: var(--ink);
+      transition: background .12s;
+    }
+    .road-button:hover { background: #f1f5f9; }
+    .road-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+    .road-count { border-radius: 10px; padding: 2px 7px; background: #e2e8f0; color: #334155; font-size: 10.5px; font-weight: 750; }
+
+    /* Map Viewport */
+    .map-wrap {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      background: #e2e8f0;
+    }
+    #map { position: absolute; inset: 0; }
+
+    .map-toast {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 700;
+      pointer-events: none;
+      background: rgba(15, 23, 42, .92);
+      color: #fff;
+      border-radius: 24px;
+      padding: 8px 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      max-width: 85%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity .2s;
+    }
+    .map-toast.hidden { display: none; }
+
+    .map-note {
+      position: absolute;
+      z-index: 500;
+      left: 14px;
+      bottom: 14px;
+      background: rgba(255, 255, 255, .96);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #334155;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Upload & Loading Overlay */
+    .upload-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 900;
+      background: rgba(248, 250, 252, .96);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .upload-overlay.hidden { display: none; }
+    .drop-card {
+      background: #fff;
+      border: 2px dashed #94a3b8;
+      border-radius: 18px;
+      padding: 36px 30px;
+      max-width: 460px;
+      width: 100%;
+      text-align: center;
+      box-shadow: var(--shadow-lg);
+    }
+    .drop-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 14px;
+      border-radius: 16px;
+      background: #e0f2fe;
+      color: var(--blue);
+      display: grid;
+      place-items: center;
+    }
+    .drop-card h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
+    .drop-card p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 14px;
+      display: none;
+    }
+    .progress-fill { height: 100%; width: 0%; background: var(--blue); transition: width .15s ease; }
+
+    /* Vector Icons & Glowing Animations */
+    .asset-canvas-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: auto;
+      z-index: 450;
+    }
+    .asset-svg-icon {
+      display: grid;
+      place-items: center;
+      transition: transform .18s ease, filter .18s ease;
+    }
+    .asset-svg-icon:hover { transform: scale(1.25); z-index: 999 !important; }
+    .asset-svg-icon.panel-active {
+      filter: drop-shadow(0 0 8px rgba(234, 88, 12, 0.95));
+      transform: scale(1.25) !important;
+      z-index: 1002 !important;
+    }
+    .asset-svg-icon.light-connected {
+      filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95)) brightness(1.15);
+      transform: scale(1.2) !important;
+      z-index: 1001 !important;
+    }
+    .asset-svg-icon.marker-dimmed { opacity: .4; }
+
+    /* Hardware-accelerated glowing animations optimized for TV and mobile */
+    @keyframes bulbGlowPulse {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 0.92;
+      }
+      50% {
+        transform: scale(1.08);
+        opacity: 1;
+      }
+    }
+    .glowing-light-icon {
+      transform-origin: center;
+      display: block;
+      animation: bulbGlowPulse 2s ease-in-out infinite;
+    }
+    .legend-svg .glowing-light-icon {
+      display: block;
+    }
+    @keyframes circuitFlow {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: -36; }
+    }
+    .circuit-flow-line { animation: circuitFlow .85s linear infinite; }
+    @keyframes circuitPulse {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: -44; }
+    }
+    .circuit-electric-pulse { animation: circuitPulse 1.25s linear infinite; }
+
+    /* Popups */
+    .popup { min-width: 230px; max-width: 300px; }
+    .popup-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      margin: 0 0 8px;
+      padding-bottom: 6px;
+      border-bottom: 1.5px solid #e2e8f0;
+      color: #0f172a;
+    }
+    .popup-meta {
+      display: grid;
+      grid-template-columns: 88px 1fr;
+      gap: 4px 6px;
+      font-size: 11.5px;
+    }
+    .popup-key { color: #64748b; font-weight: 600; }
+    .popup-value { color: #1e293b; font-weight: 600; overflow-wrap: anywhere; }
+    .status-tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 10px;
+      font-size: 10.5px;
+      font-weight: 750;
+      background: #dcfce7;
+      color: #15803d;
+    }
+    .status-tag.bad { background: #fee2e2; color: #b91c1c; }
+    .status-tag.unknown { background: #f1f5f9; color: #475569; }
+    .popup-actions {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .popup-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      padding: 5px 10px;
+      color: var(--blue);
+      background: #fff;
+      font-size: 11.5px;
+      font-weight: 750;
+      text-decoration: none;
+      cursor: pointer;
+      transition: .15s;
+    }
+    .popup-btn.primary { background: #dcfce7; border-color: #16a34a; color: #15803d; }
+    .popup-btn:hover { filter: brightness(.96); }
+
+    /* Responsive & Mobile Layout */
+    @media (max-width: 900px) {
+      .topbar { gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
+      .brand p { display: none; }
+      .top-actions { gap: 6px; }
+      .btn { min-height: 36px; padding: 0 10px; font-size: 12px; }
+      .brand h1 { font-size: 14px; }
+    }
+    @media (max-width: 768px) {
+      .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, .45);
+        backdrop-filter: blur(2px);
+        z-index: 750;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .22s ease;
+      }
+      body:not(.dashboard-hidden) .sidebar-backdrop {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .workspace {
+        position: relative;
+        display: block;
+        height: 100%;
+        overflow: hidden;
+      }
+      .map-wrap {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .sidebar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: auto;
+        max-height: 85dvh;
+        height: auto;
+        z-index: 800;
+        background: var(--paper);
+        border-top: 1px solid var(--line);
+        border-right: 0;
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -6px 28px rgba(15, 23, 42, .22);
+        padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+        transform: translateY(100%);
+        transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1);
+        display: flex !important;
+        flex-direction: column;
+        overflow-y: auto;
+      }
+      body:not(.dashboard-hidden) .sidebar {
+        transform: translateY(0);
+      }
+      .mobile-sidebar-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .mobile-sidebar-title { font-size: 14px; font-weight: 750; color: #1e293b; }
+      .mobile-sidebar-close {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        border: 0;
+        color: #475569;
+        font-size: 16px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .mobile-sidebar-close:active { background: #e2e8f0; }
+
+      /* Mobile Topbar */
+      .topbar { min-height: 52px; padding: 6px 12px; gap: 8px; align-items: center; }
+      .brand-mark { width: 32px; height: 32px; }
+      .brand h1 { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 145px; }
+      .brand p { display: none; }
+      .top-stat { padding: 4px 8px; gap: 6px; border-radius: 8px; min-height: 32px; }
+      .top-stat-icon { font-size: 15px; }
+      .top-stat-icon.panel-icon-p { width: 20px; height: 20px; font-size: 11px; }
+      .top-stat-label { font-size: 9px; }
+      .top-stat-value { font-size: 13.5px; }
+      .top-actions { gap: 4px; margin-left: auto; width: auto; }
+      .top-actions .btn { min-height: 34px; height: 34px; padding: 0 9px; font-size: 11.5px; }
+      #fullscreenBtn, 
+
+      /* Mobile Floating Map Controls */
+      .map-search-control {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-width: none;
+        transform: none;
+      }
+      .map-search-control .search {
+        height: 40px;
+        font-size: 13px;
+        padding: 0 68px 0 38px;
+      }
+      .map-search-control .clear-search {
+        right: 36px;
+        top: 6px;
+      }
+      .map-search-control .voice-search-btn {
+        right: 4px;
+        top: 4px;
+      }
+      .basemap-control {
+        top: 58px;
+        left: 10px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+      }
+      .map-layer-btn {
+        min-width: 58px;
+        height: 28px;
+        font-size: 12px;
+        padding: 0 8px;
+      }
+      .map-toast {
+        top: 96px;
+        font-size: 11.5px;
+        max-width: 92%;
+      }
+      .map-note {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body class="dashboard-hidden">
+<body>
+  <!-- LOGIN GATE (FIRST PAGE) -->
+  <div class="login-overlay" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-card" id="loginCard">
+      <div class="login-emblem" aria-hidden="true">🔐</div>
+      <h1 class="login-title" id="loginTitle">Multiple City of Assam</h1>
+      <p class="login-subtitle">Authorized GIS Portal · Enter your password to access the Assam streetlight map.</p>
+      <form class="login-form" id="loginForm" autocomplete="off">
+        <label class="login-label" for="loginPasswordInput">Access Password</label>
+        <div class="login-input-wrap">
+          <input class="login-input" id="loginPasswordInput" type="password" placeholder="Enter password" autocomplete="current-password" required autofocus />
+          <button class="login-toggle-pw" id="togglePasswordBtn" type="button" title="Show or hide password" aria-label="Show password">👁</button>
+        </div>
+        <div class="login-error" id="loginError" role="alert">Invalid password. Please verify and try again.</div>
+        <button class="login-submit" id="loginSubmitBtn" type="submit">Unlock Map →</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app" id="appRoot" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M9 18h6M10 22h4M12 2v1M4.2 4.2l.7.7M19.8 4.2l-.7.7M2 12h1M21 12h1M15.5 14a5 5 0 1 0-7 0c.6.6 1 1.4 1 2.2V17h5v-.8c0-.8.4-1.6 1-2.2z"/>
+          </svg>
+        </div>
+        <div class="brand-title">
+          <h1>Multiple City of Assam</h1>
+          <p id="fileMetaLabel">Manual CSV Mode · Upload CSV once</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="top-stats">
+          <div class="top-stat" title="Total active street lights">
+            <span class="top-stat-icon">💡</span>
+            <div class="top-stat-info">
+              <span class="top-stat-label">Total Lights</span>
+              <strong class="top-stat-value" id="topStatLights">—</strong>
+            </div>
+          </div>
+          <div class="top-stat" title="Click to highlight CCMS control panels">
+            <span class="top-stat-icon panel-icon-p">P</span>
+            <div class="top-stat-info">
+              <span class="top-stat-label">Panels</span>
+              <strong class="top-stat-value" id="topStatPanels">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn" id="resetBtn" type="button" title="Reset filters and map view">↻ Reset View</button>
+        <button class="btn" id="fullscreenBtn" type="button" title="Toggle Fullscreen TV Mode">⛶ Fullscreen</button>
+        <button class="btn" id="toggleDashboardBtn" type="button" aria-expanded="false" title="Show or hide filters and stats sidebar">Filters</button>
+        <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none">
+        <button class="btn btn-primary" id="uploadCsvBtn" type="button" title="Upload or replace saved CSV file">
+          ↑ Upload CSV
+        </button>
+        <button class="btn" id="lockAppBtn" type="button" title="Lock portal and return to login screen">🔒 Lock</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+      <aside class="sidebar" id="sidebarPane">
+        <div class="mobile-sidebar-header">
+          <div class="mobile-sidebar-title">⚡ Control &amp; Filters</div>
+          <button type="button" class="mobile-sidebar-close" id="closeSidebarBtn" aria-label="Close filters">✕</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><span class="stat-label">Filtered Assets</span><strong class="stat-value" id="statAssets">—</strong></div>
+          <div class="stat"><span class="stat-label">Total Lights</span><strong class="stat-value" id="statLights">—</strong></div>
+          <div class="stat"><span class="stat-label">Panels</span><strong class="stat-value orange" id="statPanels">—</strong></div>
+        </div>
+
+        <div class="circuit-banner" id="circuitBanner">
+          <div>
+            <strong id="circuitBannerTitle">Panel Circuit Active</strong>
+            <div id="circuitBannerSub" style="font-size:11px;margin-top:2px;">Showing connected bye-lanes</div>
+          </div>
+          <button type="button" class="circuit-reset" id="clearCircuitBtn">Clear</button>
+        </div>
+
+        <!-- City Filter & Quick Chips -->
+        <div class="city-chips-wrap">
+          <div class="field-label" style="display:flex;justify-content:space-between;align-items:center;">
+            <span>City / Municipality (11)</span>
+            <span id="activeCityCountLabel" style="font-size:11px;color:var(--blue);font-weight:700;">All Cities</span>
+          </div>
+          <select class="select-box" id="citySelect"><option value="">All Cities</option></select>
+          <div class="city-chips" id="cityChips"></div>
+        </div>
+
+        <div class="filter-row">
+          <label for="showPanelMarkers">Panel markers</label>
+          <input id="showPanelMarkers" type="checkbox" aria-label="Show panel markers on the map" checked>
+        </div>
+
+        <div class="legend" id="customLegend"></div>
+
+        <div class="section-title">
+          <h3>Roads &amp; Bye-Lanes</h3>
+          <span id="roadCountLabel">0 lanes</span>
+        </div>
+        <div class="road-search-box">
+          <input type="text" class="road-search-input" id="roadSearchInput" placeholder="Filter road / bye-lane...">
+          <button type="button" class="road-search-clear" id="clearRoadSearch" title="Clear">✕</button>
+        </div>
+        <div class="road-list" id="roadList"></div>
+      </aside>
+
+      <section class="map-wrap">
+        <div id="map"></div>
+
+        <!-- Floating Basemap Mode Switcher: Top-Left Pill -->
+        <div class="basemap-control" role="group" aria-label="Map view">
+          <button class="map-layer-btn active" type="button" data-map-layer="googleStreet" aria-pressed="true">Map</button>
+          <button class="map-layer-btn" type="button" data-map-layer="googleSatellite" aria-pressed="false">Satellite</button>
+        </div>
+
+        <!-- Floating Search & Voice Assistant: Top-Center -->
+        <div class="map-search-control">
+          <label class="visually-hidden" for="searchInput">Search city, panel, road, or location</label>
+          <div class="search-wrap" id="searchBoxContainer">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input class="search" id="searchInput" type="text" placeholder="Search city, panel, ward, road, or ask..." autocomplete="off">
+            <button class="clear-search" id="clearSearch" type="button" aria-label="Clear search input">×</button>
+            <button class="voice-search-btn" id="voiceSearchBtn" type="button" title="Voice Search (English / Hindi / Assamese)" aria-label="Voice search">
+              <span class="mic-pulse" aria-hidden="true"></span>
+              <svg class="mic-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="search-dropdown" id="searchDropdown" role="listbox"></div>
+
+          <!-- Voice Assistant Feedback Card -->
+          <div class="voice-card hidden" id="voiceCard" role="status" aria-live="polite">
+            <div class="voice-card-header">
+              <span class="voice-status-badge idle" id="voiceStatusBadge">🎤 Idle</span>
+              <div class="voice-tools">
+                <button class="voice-tool-btn" id="voiceMuteToggle" type="button" title="Voice Feedback: Enabled (Click to mute)">🔊</button>
+                <button class="voice-tool-btn" id="voiceLangToggle" type="button" title="Switch Voice Language">🇮🇳 EN</button>
+                <button class="voice-close-btn" id="voiceCloseBtn" type="button" title="Close voice card">✕</button>
+              </div>
+            </div>
+            <div class="voice-card-body" id="voiceAnswerBody">Click the microphone to search hands-free.</div>
+            <div class="voice-subtext" id="voiceSubtext">Examples: "Show Nagaon", "Open Panel 5", "Ward No 11", "City wise lights and poles"</div>
+          </div>
+        </div>
+
+        <div class="map-toast hidden" id="mapToast"></div>
+        <div class="map-note">💡 Click any <b>Green Panel</b> to trace circuit &amp; illuminate connected lights</div>
+
+        <!-- Manual CSV Upload Overlay -->
+        <div class="upload-overlay hidden" id="uploadOverlay">
+          <div class="drop-card" id="dropCard">
+            <div class="drop-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+              </svg>
+            </div>
+            <h2 id="overlayTitle">Upload Assam Survey CSV</h2>
+            <p id="overlayDesc">Upload your survey CSV once — it saves inside your browser so future logins open instantaneously.</p>
+            <div class="progress-bar" id="progressBar" style="display:none">
+              <div class="progress-fill" id="progressFill" style="width:0%"></div>
+            </div>
+            <div id="uploadStatusText" style="margin-top:8px;font-size:12px;color:#64748b;">Drag &amp; drop a .csv file here or click below</div>
+            <div class="upload-actions-row">
+              <button class="btn btn-primary" id="manualSelectBtn" type="button">📁 Choose CSV File</button>
+              <button class="btn-ghost" id="cancelUploadBtn" type="button" style="display:none;">Cancel</button>
+              <button class="btn-danger-soft" id="clearCacheBtn" type="button" style="display:none;">🗑 Clear Saved CSV</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../vendor/leaflet.js"></script>
+  <script src="../vendor/papaparse.min.js"></script>
+
+  <script>
+    // =========================================================================
+    // 0. PASSWORD AUTHENTICATION GATE (Pure-JS SHA-256 for file:// & https://)
+    // =========================================================================
+    const AUTH_EXPECTED_HASH = '1ed3abf8ced1fbf8f569fc513c827c4fbc9b924e9b435d588e20e1d4cbee2b90';
+    const AUTH_SESSION_KEY = 'mca_auth_session_v1';
+
+    function sha256Hex(ascii) {
+      const rightRotate = (v, amt) => (v >>> amt) | (v << (32 - amt));
+      const utf8 = unescape(encodeURIComponent(ascii));
+      const len = utf8.length;
+      const words = [];
+      for (let i = 0; i < len; i++) {
+        words[i >> 2] |= (utf8.charCodeAt(i) & 0xff) << (24 - (i % 4) * 8);
+      }
+      words[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+      words[(((len + 8) >> 6) + 1) * 16 - 1] = len * 8;
+
+      const H = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+      ];
+      const K = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+      ];
+      const w = new Array(64);
+      for (let i = 0; i < words.length; i += 16) {
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let t = 0; t < 64; t++) {
+          if (t < 16) w[t] = words[i + t] | 0;
+          else {
+            const s0 = rightRotate(w[t - 15], 7) ^ rightRotate(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+            const s1 = rightRotate(w[t - 2], 17) ^ rightRotate(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+            w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+          }
+          const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+          const ch = (e & f) ^ (~e & g);
+          const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+          const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) | 0;
+          h = g; g = f; f = e; e = (d + temp1) | 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+        }
+        H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+        H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+      }
+      return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+
+    function isSessionUnlocked() {
+      try {
+        return sessionStorage.getItem(AUTH_SESSION_KEY) === AUTH_EXPECTED_HASH;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // 1. CONFIGURATION & STATE (Manual CSV + Permanent Browser Storage)
+    // =========================================================================
+    const DB_NAME = 'MultipleCityAssamCustomDB';
+    const DB_STORE = 'datasets';
+    const DB_KEY = 'manual_csv_v1';
+
+    let hasCachedCsv = false;
+    let dashboardBooted = false;
+
+    const ASSAM_CENTER = [26.4, 93.1];
+    const MAX_VIEWPORT_SVG_MARKERS = 3000;
+    // Geographic Latitude & Longitude coordinates for each City / Municipality
+    const cityLocations = {
+      "Bongaigaon": { lat: 26.4775, lng: 90.5584, zoom: 14 },
+      "Guwahati": { lat: 26.1445, lng: 91.7362, zoom: 14 },
+      "North-Guwahati": { lat: 26.1950, lng: 91.7100, zoom: 14 },
+      "North Guwahati": { lat: 26.1950, lng: 91.7100, zoom: 14 },
+      "Tezpur": { lat: 26.6528, lng: 92.7926, zoom: 14 },
+      "Dibrugarh": { lat: 27.4728, lng: 94.9120, zoom: 14 },
+      "Silchar": { lat: 24.8333, lng: 92.7789, zoom: 14 },
+      "North Lakhimpur": { lat: 27.2345, lng: 94.1030, zoom: 14 },
+      "Jorhat": { lat: 26.7509, lng: 94.2037, zoom: 14 },
+      "Nagaon": { lat: 26.3452, lng: 92.6840, zoom: 14 },
+      "Nalbari": { lat: 26.4447, lng: 91.4390, zoom: 14 },
+      "Tinsukia": { lat: 27.4922, lng: 95.3468, zoom: 14 },
+      "Golaghat": { lat: 26.5167, lng: 93.9667, zoom: 14 }
+    };
+    const CITY_CENTERS = cityLocations; // Alias for backwards compatibility
+
+    let allRecords = [];
+    let filteredList = [];
+    let searchCatalog = { cities: [], panels: [], roads: [] };
+    let activeDropdownIdx = -1;
+
+    // High performance lookup tables for search & voice assistant (<0.05ms response)
+    const lookupCities = new Map();
+    const lookupPanels = new Map();
+    const lookupRoads = new Map();
+
+    let map, baseLayers, currentBaseKey = 'googleStreet';
+    let bulkCanvasLayer, circuitLayer, circuitRenderer;
+    let activePanelKey = '';
+    let activeLegendFilter = '';
+    let searchTimer = null;
+    let moveRenderTimer = null;
+    let allRoadEntries = [];
+    let showPanelMarkers = true;
+
+    const byId = id => document.getElementById(id);
+
+    // =========================================================================
+    // 2. CLEAN PIN SPRITES (Lights, Decorative, Panels, Poles)
+    // =========================================================================
+    const SVG_ICONS = {
+      panel: `<svg width="18" height="18" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10.5" fill="#ea580c" stroke="#ffffff" stroke-width="1.8"/>
+        <text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="13.5" fill="#ffffff">P</text>
+      </svg>`,
+      lightWorking: `<svg width="24" height="28" viewBox="0 0 24 30">
+        <path d="M12 1.5C6.8 1.5 2.5 5.6 2.5 10.8C2.5 17.8 12 28.5 12 28.5C12 28.5 21.5 17.8 21.5 10.8C21.5 5.6 17.2 1.5 12 1.5Z" fill="#ffa705" stroke="#ffffff" stroke-width="1.5"/>
+        <circle cx="12" cy="10.8" r="4.6" fill="#ffffff"/>
+      </svg>`,
+      singleDecorative: `<svg width="30" height="30" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r="15" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+        <line x1="18" y1="9" x2="18" y2="29" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M18 14 Q25 10 25 15" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="25" cy="16.5" r="3.4" fill="#fde047"/>
+      </svg>`,
+      doubleDecorative: `<svg width="32" height="32" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r="16" fill="#7c3aed" stroke="#ffffff" stroke-width="2"/>
+        <line x1="18" y1="10" x2="18" y2="30" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M18 15 Q11 10 10 15" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M18 15 Q25 10 26 15" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="10" cy="16.5" r="3.2" fill="#facc15"/>
+        <circle cx="26" cy="16.5" r="3.2" fill="#facc15"/>
+      </svg>`,
+      pole: `<svg width="24" height="24" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r="15" fill="#334155" stroke="#ffffff" stroke-width="2"/>
+        <line x1="18" y1="8" x2="18" y2="28" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/>
+        <line x1="11" y1="13" x2="25" y2="13" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="13" y1="18" x2="23" y2="18" stroke="#f8fafc" stroke-width="2" stroke-linecap="round"/>
+      </svg>`
+    };
+
+    function createPinSprite(w, h, pinColor) {
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), 2.5);
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      c.style.width = `${w}px`;
+      c.style.height = `${h}px`;
+      const ctx = c.getContext('2d');
+      ctx.scale(dpr * (w / 24), dpr * (h / 30));
+
+      // Teardrop map pin body pointing down to (12, 28)
+      ctx.beginPath();
+      ctx.moveTo(12, 28);
+      ctx.bezierCurveTo(12, 28, 3, 17.5, 3, 10.5);
+      ctx.arc(12, 10.5, 9, Math.PI, 0, false);
+      ctx.bezierCurveTo(21, 17.5, 12, 28, 12, 28);
+      ctx.closePath();
+
+      ctx.fillStyle = pinColor || '#ffa705';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+
+      // White serrated sunburst core (from user reference image)
+      const cx = 12, cy = 10.5;
+      const rOuter = 4.6, rInner = 3.3, points = 12;
+      ctx.beginPath();
+      for (let i = 0; i < points * 2; i++) {
+        const angle = (i * Math.PI) / points - Math.PI / 2;
+        const r = i % 2 === 0 ? rOuter : rInner;
+        const x = cx + Math.cos(angle) * r;
+        const y = cy + Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      // Solid white center core
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      return c;
+    }
+
+    function createPanelCircleSprite(size) {
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), 3);
+      const c = document.createElement('canvas');
+      const s = Math.round(size * dpr);
+      c.width = s;
+      c.height = s;
+      c.style.width = `${size}px`;
+      c.style.height = `${size}px`;
+      const ctx = c.getContext('2d');
+
+      const center = s / 2;
+      const radius = (s / 2) - (1.2 * dpr);
+
+      // Outer drop shadow ring
+      ctx.beginPath();
+      ctx.arc(center, center, radius + (0.8 * dpr), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fill();
+
+      // Circular panel badge in vibrant orange (#ea580c)
+      ctx.beginPath();
+      ctx.arc(center, center, radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#ea580c';
+      ctx.fill();
+
+      // Outer crisp white border
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.2, 1.3 * dpr);
+      ctx.stroke();
+
+      // Bold, highly prominent white "P"
+      const fontSize = Math.round(s * 0.65);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('P', center, center + (0.4 * dpr));
+
+      return c;
+    }
+
+    const SPRITES = {
+      initialized: false,
+      init() {
+        if (this.initialized) return;
+        this.initialized = true;
+
+        this.pinWorkingSmall = createPinSprite(13, 17, '#ffa705');
+        this.pinWorkingMedium = createPinSprite(16, 21, '#ffa705');
+        this.pinWorkingLarge = createPinSprite(22, 28, '#ffa705');
+
+        this.pinSingleDecSmall = createPinSprite(13, 17, '#0d9488');
+        this.pinSingleDecMedium = createPinSprite(16, 21, '#0d9488');
+        this.pinSingleDecLarge = createPinSprite(22, 28, '#0d9488');
+
+        this.pinDoubleDecSmall = createPinSprite(13, 17, '#7c3aed');
+        this.pinDoubleDecMedium = createPinSprite(16, 21, '#7c3aed');
+        this.pinDoubleDecLarge = createPinSprite(22, 28, '#7c3aed');
+
+        this.pinPoleSmall = createPinSprite(13, 17, '#475569');
+        this.pinPoleMedium = createPinSprite(16, 21, '#475569');
+        this.pinPoleLarge = createPinSprite(22, 28, '#475569');
+
+        this.panelSmall = createPanelCircleSprite(13);
+        this.panelMedium = createPanelCircleSprite(16);
+        this.panelLarge = createPanelCircleSprite(20);
+      }
+    };
+
+    function buildLegend() {
+      const items = [
+        { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
+        { svg: SVG_ICONS.lightWorking, label: 'Light', key: 'light' },
+        { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative', key: 'single-decorative' },
+        { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative', key: 'double-decorative' },
+        { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole' }
+      ];
+      byId('customLegend').innerHTML = items.map(i => {
+        const isAct = activeLegendFilter === i.key;
+        return `<button type="button" class="legend-item ${isAct ? 'active' : ''}" data-legend-key="${i.key}" title="Click to filter & highlight all ${i.label}s" aria-pressed="${isAct}">
+          <span class="legend-svg">${i.svg}</span>
+          <span>${i.label}</span>
+        </button>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 3. INDEXED-DB PERMANENT CACHE (Upload Once -> Fast Instant Load)
+    // =========================================================================
+    function openLocalDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveDatasetToCache(payload) {
+      try {
+        const db = await openLocalDB();
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(payload, DB_KEY);
+        return new Promise(res => { tx.oncomplete = res; tx.onerror = res; });
+      } catch (e) { console.warn('Cache save skipped:', e); }
+    }
+
+    async function loadDatasetFromCache() {
+      try {
+        const db = await openLocalDB();
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).get(DB_KEY);
+        return new Promise(res => {
+          req.onsuccess = () => res(req.result || null);
+          req.onerror = () => res(null);
+        });
+      } catch (e) { return null; }
+    }
+
+    async function clearDatasetFromCache() {
+      try {
+        const db = await openLocalDB();
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(DB_KEY);
+        return new Promise(res => { tx.oncomplete = res; tx.onerror = res; });
+      } catch (e) {}
+    }
+
+    function updateHeaderInfo(name, count, timeLabel) {
+      const lbl = byId('fileMetaLabel');
+      if (lbl) lbl.textContent = `📁 ${name} · ${count.toLocaleString()} assets · Saved (${timeLabel})`;
+      const uploadBtn = byId('uploadCsvBtn');
+      if (uploadBtn) uploadBtn.textContent = count > 0 ? '↑ Replace CSV' : '↑ Upload CSV';
+    }
+
+    function showManualUploadPrompt(msg) {
+      byId('overlayTitle').textContent = allRecords.length > 0 ? 'Replace Survey CSV' : 'Upload Assam Survey CSV';
+      byId('overlayDesc').textContent = msg ||
+        'Upload your CSV file once — it saves inside this browser so you do not need to upload it again on future logins.';
+      byId('uploadOverlay').classList.remove('hidden');
+      byId('manualSelectBtn').style.display = 'inline-flex';
+      byId('cancelUploadBtn').style.display = allRecords.length > 0 ? 'inline-block' : 'none';
+      byId('clearCacheBtn').style.display = hasCachedCsv ? 'inline-block' : 'none';
+      byId('progressBar').style.display = 'none';
+      byId('progressFill').style.width = '0%';
+      byId('uploadStatusText').textContent = 'Drag & drop a .csv file here or click below';
+    }
+
+    async function unlockAndBootDashboard() {
+      byId('loginOverlay').classList.add('hidden');
+      const appEl = byId('appRoot');
+      appEl.hidden = false;
+
+      if (!dashboardBooted) {
+        dashboardBooted = true;
+        await initDashboardApp();
+      } else {
+        setTimeout(() => { if (map) map.invalidateSize({ animate: false }); }, 60);
+      }
+    }
+
+    async function initDashboardApp() {
+      const tStart = performance.now();
+      initMap();
+      setTimeout(() => { if (map) map.invalidateSize({ animate: false }); }, 40);
+      buildLegend();
+      bindEvents();
+      setupVoiceSearch();
+
+      SPRITES.init();
+
+      const cached = await loadDatasetFromCache();
+      if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
+        hasCachedCsv = true;
+        allRecords = cached.records;
+        updateHeaderInfo(cached.fileName || 'Saved Survey CSV', allRecords.length, cached.savedAt || 'local');
+        buildSearchCatalog();
+        buildCityControls();
+        applyFilters(true);
+        byId('uploadOverlay').classList.add('hidden');
+        const elapsedMs = Math.max(1, Math.round(performance.now() - tStart));
+        showToast(`⚡ Loaded ${allRecords.length.toLocaleString()} saved assets in ${elapsedMs}ms`);
+      } else {
+        hasCachedCsv = false;
+        allRecords = [];
+        updateHeaderInfo('No CSV Loaded', 0, '—');
+        showManualUploadPrompt();
+      }
+    }
+
+    function initApp() {
+      const loginForm = byId('loginForm');
+      const pwInput = byId('loginPasswordInput');
+      const toggleBtn = byId('togglePasswordBtn');
+      const errorBox = byId('loginError');
+      const loginCard = byId('loginCard');
+
+      toggleBtn.addEventListener('click', () => {
+        const isPw = pwInput.type === 'password';
+        pwInput.type = isPw ? 'text' : 'password';
+        toggleBtn.textContent = isPw ? '🙈' : '👁';
+      });
+
+      pwInput.addEventListener('input', () => {
+        errorBox.classList.remove('visible');
+      });
+
+      loginForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const entered = pwInput.value || '';
+        const digest = sha256Hex(entered);
+        if (digest === AUTH_EXPECTED_HASH) {
+          errorBox.classList.remove('visible');
+          try { sessionStorage.setItem(AUTH_SESSION_KEY, AUTH_EXPECTED_HASH); } catch (err) {}
+          pwInput.value = '';
+          await unlockAndBootDashboard();
+        } else {
+          errorBox.classList.add('visible');
+          loginCard.classList.remove('shake');
+          void loginCard.offsetWidth;
+          loginCard.classList.add('shake');
+          pwInput.select();
+        }
+      });
+
+      if (isSessionUnlocked()) {
+        unlockAndBootDashboard();
+      } else {
+        byId('loginOverlay').classList.remove('hidden');
+        byId('appRoot').hidden = true;
+        setTimeout(() => pwInput.focus(), 60);
+      }
+    }
+    // =========================================================================
+    // 4. MAP INITIALIZATION
+    // =========================================================================
+    function initMap() {
+      baseLayers = {
+        googleStreet: L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+          maxZoom: 21, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '&copy; Google Maps'
+        }),
+        googleSatellite: L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
+          maxZoom: 21, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '&copy; Google Satellite'
+        }),
+        osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+        })
+      };
+
+      map = L.map('map', {
+        center: ASSAM_CENTER,
+        zoom: 7,
+        zoomControl: false,
+        preferCanvas: true,
+        layers: [baseLayers.googleStreet]
+      });
+
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+      circuitRenderer = L.svg({ padding: 0.5 }).addTo(map);
+      circuitLayer = L.layerGroup().addTo(map);
+      bulkCanvasLayer = createBulkCanvasLayer().addTo(map);
+
+      map.on('moveend zoomend', () => {
+        clearTimeout(moveRenderTimer);
+        moveRenderTimer = setTimeout(renderViewportSmart, 40);
+      });
+
+      map.on('click', () => {
+        if (activePanelKey) clearActiveCircuit(true);
+      });
+
+      updateBasemapButtons();
+    }
+
+    function setBasemap(key) {
+      if (!baseLayers[key] || key === currentBaseKey) return;
+      if (baseLayers[currentBaseKey]) map.removeLayer(baseLayers[currentBaseKey]);
+      map.addLayer(baseLayers[key]);
+      currentBaseKey = key;
+      updateBasemapButtons();
+    }
+
+    function updateBasemapButtons() {
+      document.querySelectorAll('[data-map-layer]').forEach(button => {
+        const selected = button.dataset.mapLayer === currentBaseKey;
+        button.setAttribute('aria-pressed', String(selected));
+        button.classList.toggle('active', selected);
+      });
+    }
+
+    function toggleDashboardPanels() {
+      const hidden = document.body.classList.toggle('dashboard-hidden');
+      if (byId('toggleDashboardBtn')) {
+        byId('toggleDashboardBtn').textContent = hidden ? 'Filters' : 'Hide Filters';
+        byId('toggleDashboardBtn').setAttribute('aria-expanded', String(!hidden));
+      }
+      setTimeout(() => map && map.invalidateSize({ animate: false }), 120);
+    }
+
+    // =========================================================================
+    // 5. DATA NORMALIZATION (9,919 Rows across 11 Municipalities)
+    // =========================================================================
+    function getNearestCity(lat, lng) {
+      if (!isFinite(lat) || !isFinite(lng)) return 'Unassigned';
+      let bestCity = 'Unassigned', minDist = Infinity;
+      for (const [name, loc] of Object.entries(cityLocations)) {
+        if (!loc.lat || !loc.lng || name === 'North Guwahati' || name === 'Guwahati') continue;
+        const d = (lat - loc.lat) ** 2 + ((lng - loc.lng) * Math.cos(lat * Math.PI / 180)) ** 2;
+        if (d < minDist) {
+          minDist = d;
+          bestCity = name;
+        }
+      }
+      return bestCity;
+    }
+
+    function normalizeCsvRows(rows) {
+      if (!rows.length) return [];
+      const sampleKeys = Object.keys(rows[0]);
+      const findCol = candidates => {
+        for (const key of sampleKeys) {
+          const norm = key.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          if (candidates.includes(norm)) return key;
+        }
+        return null;
+      };
+
+      const colCity = findCol(['city', 'town', 'municipality']);
+      const colLane = findCol(['name of bye lane road', 'bye lane road', 'road name', 'lane', 'road']);
+      const colPanel = findCol(['panel no location', 'panel no', 'panel number', 'panel location', 'panel']);
+      const colItem = findCol(['item light fitting panel', 'item', 'asset type', 'type']);
+      const colPole = findCol(['type of pole', 'pole type', 'pole']);
+      const colDate = findCol(['date', 'survey date']);
+      const colTime = findCol(['time']);
+      const colSurveyor = findCol(['name of surveyor', 'surveyor']);
+      const colContractor = findCol(['contactor name', 'contractor name', 'contractor']);
+      const colTeam = findCol(['team name', 'team']);
+      const colLatLong = findCol(['lat long', 'latitude longitude', 'coordinates']);
+      const colLat = findCol(['latitude', 'lat']);
+      const colLng = findCol(['longitude', 'long', 'lng']);
+
+      const clean = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        let lat = NaN, lng = NaN;
+
+        if (colLatLong && r[colLatLong]) {
+          const m = String(r[colLatLong]).match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);
+          if (m) { lat = Number(m[1]); lng = Number(m[2]); }
+        } else if (colLat && colLng) {
+          lat = Number(r[colLat]);
+          lng = Number(r[colLng]);
+        }
+
+        if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+
+        let city = getNearestCity(lat, lng);
+        if (!city || city === 'Unassigned') {
+          city = colCity ? String(r[colCity] || '').trim() : '';
+          if (!city) city = 'Unassigned';
+        }
+
+        const rawItem = colItem ? String(r[colItem] || '').trim() : 'Light';
+        const lowerItem = rawItem.toLowerCase();
+        let kind = 'light';
+        if (lowerItem.includes('panel')) kind = 'panel';
+        else if (lowerItem.includes('double')) kind = 'double-decorative';
+        else if (lowerItem.includes('single')) kind = 'single-decorative';
+        else if (lowerItem.includes('pole')) kind = 'pole';
+
+
+        const panel = colPanel ? String(r[colPanel] || '').trim() : '';
+        const lane = colLane ? String(r[colLane] || '').trim() : 'Lane not specified';
+        const panelKey = panel ? `${city}|${panel}`.toLowerCase().replace(/[^a-z0-9|]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+
+        clean.push({
+          id: i + 1,
+          lat, lng, city, lane,
+          panel: panel || 'Panel not specified',
+          panelKey,
+          item: rawItem || 'Light',
+          kind,
+          pole: colPole ? String(r[colPole] || '').trim() : '',
+          date: colDate ? String(r[colDate] || '').trim() : '',
+          time: colTime ? String(r[colTime] || '').trim() : '',
+          surveyor: colSurveyor ? String(r[colSurveyor] || '').trim() : '',
+          contractor: colContractor ? String(r[colContractor] || '').trim() : '',
+          team: colTeam ? String(r[colTeam] || '').trim() : '',
+          searchStr: `${city} ${city.replace('-', ' ')} ${lane} ${panel} ${rawItem}`.toLowerCase()
+        });
+      }
+      return clean;
+    }
+
+    // =========================================================================
+    // 6. HIGH-PERFORMANCE SEARCH CATALOG & LOOKUPS (<0.05ms)
+    // =========================================================================
+    function buildSearchCatalog() {
+      const cityMap = new Map();
+      const panelMap = new Map();
+      const roadMap = new Map();
+
+      lookupCities.clear();
+      lookupPanels.clear();
+      lookupRoads.clear();
+
+      for (let i = 0; i < allRecords.length; i++) {
+        const r = allRecords[i];
+
+        if (r.city && r.city !== 'Unassigned') {
+          if (r.kind !== 'panel' && r.kind !== 'pole') {
+            cityMap.set(r.city, (cityMap.get(r.city) || 0) + 1);
+          }
+          if (!lookupCities.has(r.city.toLowerCase())) {
+            lookupCities.set(r.city.toLowerCase(), r.city);
+          }
+        }
+
+        if (r.panelKey && r.panel && r.panel !== 'Panel not specified') {
+          if (!panelMap.has(r.panelKey)) {
+            const pInfo = {
+              key: r.panelKey,
+              label: r.panel,
+              city: r.city,
+              lane: r.lane,
+              lat: r.lat,
+              lng: r.lng,
+              count: 0
+            };
+            panelMap.set(r.panelKey, pInfo);
+            lookupPanels.set(r.panel.toLowerCase(), pInfo);
+          }
+          panelMap.get(r.panelKey).count++;
+        }
+
+        if (r.lane && r.lane !== 'Lane not specified') {
+          const roadKey = `${r.city}|${r.lane}`.toLowerCase();
+          if (!roadMap.has(roadKey)) {
+            const rdInfo = {
+              label: r.lane,
+              city: r.city,
+              lat: r.lat,
+              lng: r.lng,
+              count: 0
+            };
+            roadMap.set(roadKey, rdInfo);
+            lookupRoads.set(r.lane.toLowerCase(), rdInfo);
+          }
+          roadMap.get(roadKey).count++;
+        }
+      }
+
+      searchCatalog = {
+        cities: Array.from(cityMap.entries()).map(([name, count]) => ({ name, count })),
+        panels: Array.from(panelMap.values()),
+        roads: Array.from(roadMap.values())
+      };
+    }
+
+    function highlightMatch(text, query) {
+      const safeText = esc(text);
+      if (!query) return safeText;
+      const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return safeText.replace(new RegExp(`(${escapedQ})`, 'ig'), '<strong>$1</strong>');
+    }
+
+    function renderSearchDropdown(rawVal) {
+      const dropdown = byId('searchDropdown');
+      const query = rawVal.toLowerCase().trim();
+      activeDropdownIdx = -1;
+
+      if (!query) {
+        dropdown.classList.remove('show');
+        dropdown.innerHTML = '';
+        return;
+      }
+
+      const normQ = query.replace(/[^a-z0-9]+/g, ' ').trim();
+      const aliasMatchedCity = typeof matchCityInText === 'function' ? matchCityInText(rawVal) : null;
+      const matchedCities = searchCatalog.cities
+        .filter(c => {
+          if (aliasMatchedCity && c.name === aliasMatchedCity) return true;
+          const normName = c.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          const meta = typeof CITY_META_BY_NAME !== 'undefined' ? CITY_META_BY_NAME.get(c.name) : null;
+          const aliasHit = meta ? meta.aliases.some(a => a.includes(query)) : false;
+          return (normQ && normName.includes(normQ)) || c.name.toLowerCase().includes(query) || aliasHit;
+        })
+        .slice(0, 5);
+
+      const numMatch = query.match(/\d+/);
+      const searchNum = numMatch ? parseInt(numMatch[0], 10) : null;
+
+      const scoredPanels = [];
+      for (let i = 0; i < searchCatalog.panels.length; i++) {
+        const p = searchCatalog.panels[i];
+        const l = p.label.toLowerCase();
+        const normL = l.replace(/[^a-z0-9]+/g, ' ').trim();
+        const pNumMatch = l.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+        const panelNum = pNumMatch ? parseInt(pNumMatch[1], 10) : null;
+
+        let score = -1;
+        if (normL === normQ) {
+          score = 1000;
+        } else if (searchNum !== null && panelNum === searchNum) {
+          score = (normQ === `panel ${searchNum}` || normQ === `p ${searchNum}` || normQ === `${searchNum}`) ? 980 : 920;
+        } else if (normL.startsWith(normQ)) {
+          score = 800;
+        } else if (normL.includes(normQ)) {
+          score = 700;
+        } else if (pNumMatch && pNumMatch[1].startsWith(query)) {
+          score = 650;
+        } else if (l.includes(query) || p.city.toLowerCase().includes(query)) {
+          score = 500;
+        }
+
+        if (score >= 0) {
+          scoredPanels.push({ ...p, _score: score, _num: panelNum });
+        }
+      }
+      scoredPanels.sort((a, b) => b._score - a._score || (a._num || 9999) - (b._num || 9999) || a.label.localeCompare(b.label));
+      const matchedPanels = scoredPanels.slice(0, 16);
+
+      const matchedRoads = searchCatalog.roads
+        .filter(r => r.label.toLowerCase().includes(query) || r.city.toLowerCase().includes(query))
+        .slice(0, 10);
+
+      const isQ = typeof isAnalyticalQuestion === 'function' && isAnalyticalQuestion(query);
+
+      if (matchedCities.length === 0 && matchedPanels.length === 0 && matchedRoads.length === 0 && !isQ) {
+        dropdown.innerHTML = `<div class="dropdown-empty">No matching city, panel, or road for "${esc(rawVal)}"</div>`;
+        dropdown.classList.add('show');
+        return;
+      }
+
+      let html = '';
+
+      if (isQ) {
+        html += `<div class="dropdown-header">Smart Analytics Assistant</div>
+          <button type="button" class="dropdown-item" data-type="ask" data-val="${esc(rawVal)}">
+            <div class="item-main">
+              <span class="item-title">🤖 Answer: "${esc(rawVal)}"</span>
+              <span class="item-sub">Press Enter or click for live data insight</span>
+            </div>
+            <span class="item-badge">Ask AI</span>
+          </button>`;
+      }
+
+      if (matchedPanels.length > 0) {
+        html += `<div class="dropdown-header">Panels (${matchedPanels.length})</div>`;
+        matchedPanels.forEach(p => {
+          html += `
+            <button type="button" class="dropdown-item" data-type="panel" data-key="${esc(p.key)}" data-val="${esc(p.label)}" data-city="${esc(p.city)}">
+              <div class="item-main">
+                <span class="item-title">⚡ ${highlightMatch(p.label, query)}</span>
+                <span class="item-sub">${esc(p.city)} · ${esc(p.lane)}</span>
+              </div>
+              <span class="item-badge">${p.count} pts</span>
+            </button>`;
+        });
+      }
+
+      if (matchedCities.length > 0) {
+        html += `<div class="dropdown-header">Cities (${matchedCities.length})</div>`;
+        matchedCities.forEach(c => {
+          html += `
+            <button type="button" class="dropdown-item" data-type="city" data-val="${esc(c.name)}">
+              <div class="item-main">
+                <span class="item-title">📍 ${highlightMatch(c.name, query)}</span>
+              </div>
+              <span class="item-badge">${c.count.toLocaleString()} lights</span>
+            </button>`;
+        });
+      }
+
+      if (matchedRoads.length > 0) {
+        html += `<div class="dropdown-header">Roads &amp; Bye-Lanes (${matchedRoads.length})</div>`;
+        matchedRoads.forEach(r => {
+          html += `
+            <button type="button" class="dropdown-item" data-type="road" data-val="${esc(r.label)}" data-city="${esc(r.city)}">
+              <div class="item-main">
+                <span class="item-title">🛣️ ${highlightMatch(r.label, query)}</span>
+                <span class="item-sub">${esc(r.city)}</span>
+              </div>
+              <span class="item-badge">${r.count}</span>
+            </button>`;
+        });
+      }
+
+      dropdown.innerHTML = html;
+      dropdown.classList.add('show');
+    }
+
+    function selectDropdownOption(itemEl) {
+      if (!itemEl) return;
+      const type = itemEl.dataset.type;
+      const val = itemEl.dataset.val;
+      const city = itemEl.dataset.city || '';
+      const dropdown = byId('searchDropdown');
+
+      dropdown.classList.remove('show');
+      byId('searchInput').value = val;
+      byId('clearSearch').style.display = 'block';
+
+      if (type === 'ask') {
+        clearTimeout(searchTimer);
+        const result = processVoiceQueryCandidate(val);
+        if (result) executeVoiceResult(result);
+        return;
+      } else if (type === 'city') {
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        byId('citySelect').value = val;
+        clearActiveCircuit(false);
+        applyFilters(true);
+        showToast(`📍 Zoomed to ${val}`);
+      } else if (type === 'panel') {
+        if (city && byId('citySelect').value && byId('citySelect').value !== city) {
+          byId('citySelect').value = city;
+        }
+        byId('searchInput').value = val;
+        byId('clearSearch').style.display = 'block';
+        clearTimeout(searchTimer);
+        activatePanelCircuit(itemEl.dataset.key, true);
+      } else if (type === 'road') {
+        if (city && byId('citySelect').value && byId('citySelect').value !== city) {
+          byId('citySelect').value = city;
+        }
+        clearActiveCircuit(false);
+        applyFilters(true);
+        showToast(`🛣️ Located ${val}`);
+      }
+
+      if (window.innerWidth <= 768 && !document.body.classList.contains('dashboard-hidden')) {
+        toggleDashboardPanels();
+      }
+    }
+
+    // =========================================================================
+    // 7. UNIVERSAL NATIVE WEB SPEECH API VOICE SEARCH ASSISTANT (<0.05ms)
+    // =========================================================================
+    let recognition = null;
+    let isListening = false;
+    let voiceFeedbackMuted = localStorage.getItem('assam_voice_muted') === 'true';
+    let currentVoiceLang = localStorage.getItem('assam_voice_lang') || 'en-IN';
+    const langOptions = ['en-IN', 'hi-IN', 'as-IN', 'en-US'];
+    const langLabels = { 'en-IN': '🇮🇳 EN', 'hi-IN': '🇮🇳 HI', 'as-IN': '🇮🇳 AS', 'en-US': '🌐 US' };
+    if (!langOptions.includes(currentVoiceLang)) currentVoiceLang = 'en-IN';
+    let audioCtx = null;
+    let silenceTimer = null;
+    let sessionCandidates = new Set();
+    let liveTextSpoken = '';
+
+    function normalizeIndicDigits(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/[\u0966-\u096F]/g, d => String(d.charCodeAt(0) - 0x0966))
+        .replace(/[\u09E6-\u09EF]/g, d => String(d.charCodeAt(0) - 0x09E6));
+    }
+
+    const MULTILINGUAL_NUMBERS = {
+      // English words 1-60
+      'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+      'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19, 'twenty': 20,
+      'twenty one': 21, 'twenty two': 22, 'twenty three': 23, 'twenty four': 24, 'twenty five': 25, 'twenty six': 26, 'twenty seven': 27, 'twenty eight': 28, 'twenty nine': 29, 'thirty': 30,
+      'thirty one': 31, 'thirty two': 32, 'thirty three': 33, 'thirty four': 34, 'thirty five': 35, 'thirty six': 36, 'thirty seven': 37, 'thirty eight': 38, 'thirty nine': 39, 'forty': 40,
+      'forty one': 41, 'forty two': 42, 'forty three': 43, 'forty four': 44, 'forty five': 45, 'forty six': 46, 'forty seven': 47, 'forty eight': 48, 'forty nine': 49, 'fifty': 50,
+      'fifty one': 51, 'fifty two': 52, 'fifty three': 53, 'fifty four': 54, 'fifty five': 55, 'fifty six': 56, 'fifty seven': 57, 'fifty eight': 58, 'fifty nine': 59, 'sixty': 60,
+
+      // Hindi Devanagari script 1-60
+      'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'छः': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
+      'ग्यारह': 11, 'बारह': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'पन्द्रह': 15, 'सोलह': 16, 'सत्रह': 17, 'अठारह': 18, 'अट्ठारह': 18, 'उन्नीस': 19, 'बीस': 20,
+      'इक्कीस': 21, 'बाईस': 22, 'तेईस': 23, 'चौबीस': 24, 'पच्चीस': 25, 'छब्बीस': 26, 'सत्ताईस': 27, 'अट्ठाईस': 28, 'उनतीस': 29, 'तीस': 30,
+      'इकतीस': 31, 'बत्तीस': 32, 'तैंतीस': 33, 'चौंतीस': 34, 'पैंतीस': 35, 'छत्तीस': 36, 'सैंतीस': 37, 'अड़तीस': 38, 'उनतालीस': 39, 'चालीस': 40,
+      'इकतालीस': 41, 'बयालीस': 42, 'तैंतालीस': 43, 'चवालीस': 44, 'पैंतालीस': 45, 'छियालीस': 46, 'सैंतालीस': 47, 'अड़तालीस': 48, 'उनचास': 49, 'पचास': 50,
+      'एकावन': 51, 'बावन': 52, 'तिरपन': 53, 'चौवन': 54, 'बचपन': 55, 'पचपन': 55, 'छप्पन': 56, 'सत्तावन': 57, 'अट्ठावन': 58, 'उनसठ': 59, 'साठ': 60,
+
+      // Hindi Transliterated Latin 1-60 (Exclude 'no' which is English abbreviation for number)
+      'ek': 1, 'do': 2, 'teen': 3, 'chaar': 4, 'char': 4, 'paanch': 5, 'panch': 5, 'chhah': 6, 'che': 6, 'chhe': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'ath': 8, 'nau': 9, 'now': 9, 'nav': 9, 'das': 10, 'dus': 10,
+      'gyarah': 11, 'gyara': 11, 'barah': 12, 'bara': 12, 'terah': 13, 'tera': 13, 'chaudah': 14, 'chauda': 14, 'chouda': 14, 'pandrah': 15, 'pandra': 15, 'solah': 16, 'sola': 16, 'satrah': 17, 'satra': 17, 'atharah': 18, 'athara': 18, 'unnis': 19, 'bees': 20, 'bis': 20,
+      'ikkees': 21, 'ikkis': 21, 'baais': 22, 'bais': 22, 'teis': 23, 'chaubees': 24, 'chaubis': 24, 'pachchees': 25, 'pachis': 25, 'chhabbees': 26, 'chhattis': 36, 'sattais': 27, 'atthaais': 28, 'atthais': 28, 'untees': 29, 'untis': 29, 'tees': 30, 'tis': 30,
+      'iktees': 31, 'iktis': 31, 'battis': 32, 'tentees': 33, 'tentis': 33, 'chautees': 34, 'chautis': 34, 'paintees': 35, 'paintis': 35, 'saintees': 37, 'saintis': 37, 'adhtees': 38, 'adtis': 38, 'untaalees': 39, 'untalis': 39, 'chaalees': 40, 'chalis': 40,
+      'iktalis': 41, 'bayalis': 42, 'taintalis': 43, 'chavalis': 44, 'paitalis': 45, 'chhiyalis': 46, 'saintalis': 47, 'adhtalis': 48, 'adtalis': 48, 'unchaas': 49, 'unchas': 49, 'pachaas': 50, 'pachas': 50,
+      'ikyavan': 51, 'baavan': 52, 'tirepan': 53, 'tirpan': 53, 'chauvan': 54, 'chouvan': 54, 'pachpan': 55, 'chhappan': 56, 'sattawan': 57, 'satavan': 57, 'atthawan': 58, 'athavan': 58, 'unsath': 59, 'saath': 60, 'saathi': 60, 'sath': 60,
+
+      // Assamese script 1-60
+      'এক': 1, 'দুই': 2, 'তিনি': 3, 'চাৰি': 4, 'পাঁচ': 5, 'ছয়': 6, 'সাত': 7, 'আঠ': 8, 'ন': 9, 'দহ': 10,
+      'এঘাৰ': 11, 'বাৰ': 12, 'তেৰ': 13, 'চৈধ্য': 14, 'পোন্ধৰ': 15, 'ষোল্ল': 16, 'সোতৰ': 17, 'ওঠৰ': 18, 'ঊনৈশ': 19, 'বিশ': 20,
+      'একৈশ': 21, 'বাইশ': 22, 'তেইশ': 23, 'চৌব্বিশ': 24, 'পঁচিশ': 25, 'ছাব্বিশ': 26, 'সাতাইশ': 27, 'আঠাইশ': 28, 'ঊনত্ৰিশ': 29, 'ত্ৰিশ': 30,
+      'একত্রিশ': 31, 'বত্রিশ': 32, 'তেত্রিশ': 33, 'চৌত্রিশ': 34, 'পঁয়ত্রিশ': 35, 'ছত্রিশ': 36, 'সাঁয়ত্রিশ': 37, 'আঠত্রিশ': 38, 'ঊনচল্লিশ': 39, 'চল্লিশ': 40,
+      'একচল্লিশ': 41, 'বিয়াল্লিশ': 42, 'তেতাল্লিশ': 43, 'চৌচল্লিশ': 44, 'পঞ্চচল্লিশ': 45, 'ছেচল্লিশ': 46, 'সাতচল্লিশ': 47, 'আটচল্লিশ': 48, 'ঊনপঞ্চাশ': 49, 'পঞ্চাশ': 50,
+      'একান্ন': 51, 'বাৱন্ন': 52, 'তিৱন্ন': 53, 'চৌৱন্ন': 54, 'পঞ্চান্ন': 55, 'ছাপ্পান্ন': 56, 'সাতান্ন': 57, 'আঠান্ন': 58, 'ঊনষাঠি': 59, 'ষাঠি': 60,
+
+      // Assamese Transliterated Latin 1-60
+      'dui': 2, 'tini': 3, 'sari': 4, 'chari': 4, 'pas': 5, 'paas': 5, 'soy': 6, 'choy': 6, 'xat': 7, 'hat': 7, 'na': 9, 'noh': 9, 'doh': 10,
+      'egaro': 11, 'egharo': 11, 'baro': 12, 'tero': 13, 'souddho': 14, 'chauddho': 14, 'pondhoro': 15, 'xullo': 16, 'sullo': 16, 'xotoro': 17, 'sotoro': 17, 'atharo': 18, 'unnis': 19, 'uneish': 19,
+      'ekaish': 21, 'baish': 22, 'teish': 23, 'soubish': 24, 'chaubish': 24, 'poshis': 25, 'panchis': 25, 'sabbish': 26, 'chabbish': 26, 'xataish': 27, 'sataish': 27, 'athaish': 28, 'untrish': 29, 'trish': 30,
+      'ektirish': 31, 'botirish': 32, 'tetirish': 33, 'soutirish': 34, 'choutirish': 34, 'pootirish': 35, 'pantirish': 35, 'soyotirish': 36, 'choyotirish': 36, 'xattirish': 37, 'sattirish': 37, 'aattirish': 38, 'uncollish': 39, 'unchollish': 39, 'collish': 40, 'chollish': 40,
+      'ekcollish': 41, 'ekchollish': 41, 'biyallish': 42, 'tetallish': 43, 'souwallish': 44, 'chouwallish': 44, 'pootallish': 45, 'pantallish': 45, 'seyallish': 46, 'cheyallish': 46, 'xatcollish': 47, 'satcollish': 47, 'aatcollish': 48, 'unponcaash': 49, 'unpanchash': 49, 'poncaash': 50, 'panchash': 50,
+      'ekaubon': 51, 'baubon': 52, 'tirepon': 53, 'soupon': 54, 'choupon': 54, 'pospon': 55, 'panchpon': 55, 'sappon': 56, 'chhappon': 56, 'xattaubon': 57, 'sattaubon': 57, 'aatthaubon': 58, 'atthanbon': 58, 'unxaathi': 59, 'unsathi': 59, 'xaathi': 60, 'xaath': 60, 'xathi': 60, 'sathi': 60
+    };
+
+    function parseWardQuery(text) {
+      if (!text) return null;
+      const s = normalizeIndicDigits(text).toLowerCase().trim();
+
+      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
+      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i;
+
+      const m = s.match(wardPattern) || s.match(numFirstPattern);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (num >= 1 && num <= 60) return num;
+      }
+
+      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i.test(s);
+      if (isWard) {
+        const cleanS = s
+          .replace(/(?:ward|वार्ड|ৱাৰ্ড|waad|word)/gi, ' ')
+          .replace(/(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)/gi, ' ')
+          .trim();
+
+        const dMatch = cleanS.match(/\b(\d+)\b/);
+        if (dMatch) {
+          const num = parseInt(dMatch[1], 10);
+          if (num >= 1 && num <= 60) return num;
+        }
+
+        const tokens = cleanS.split(/[\s,–—\-#]+/).filter(Boolean);
+        for (let i = 0; i < tokens.length - 1; i++) {
+          const phrase = `${tokens[i]} ${tokens[i + 1]}`;
+          if (MULTILINGUAL_NUMBERS[phrase] !== undefined) {
+            const val = MULTILINGUAL_NUMBERS[phrase];
+            if (val >= 1 && val <= 60) return val;
+          }
+        }
+        for (const t of tokens) {
+          if (MULTILINGUAL_NUMBERS[t] !== undefined) {
+            const val = MULTILINGUAL_NUMBERS[t];
+            if (val >= 1 && val <= 60) return val;
+          }
+        }
+      }
+
+      return null;
+    }
+
+    const HINDI_NUMBER_WORDS = {
+      'ek': 1, 'do': 2, 'teen': 3, 'chaar': 4, 'char': 4, 'paanch': 5, 'panch': 5,
+      'chhah': 6, 'che': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'ath': 8, 'nau': 9, 'no': 9,
+      'das': 10, 'dus': 10, 'gyarah': 11, 'barah': 12, 'terah': 13, 'chaudah': 14,
+      'pandrah': 15, 'solah': 16, 'satrah': 17, 'atharah': 18, 'unnis': 19,
+      'bees': 20, 'ikis': 21, 'ikkees': 21, 'baees': 22, 'bais': 22, 'teis': 23, 'chaubis': 24,
+      'pachees': 25, 'pachis': 25, 'chhabis': 26, 'sattais': 27, 'athais': 28, 'untees': 29,
+      'tees': 30, 'iktees': 31, 'battees': 32, 'tentees': 33, 'chautees': 34, 'paintees': 35,
+      'chhattees': 36, 'saintees': 37, 'adhtees': 38, 'untalees': 39, 'chalis': 40,
+      'iktalees': 41, 'bayalees': 42, 'tentalis': 43, 'chawallis': 44, 'chavalis': 44,
+      'paintalis': 45, 'chhiyalees': 46, 'saintalees': 47, 'adtalees': 48, 'unchaas': 49,
+      'pachas': 50, 'ikyawan': 51, 'bawan': 52, 'tirpan': 53, 'chawwan': 54, 'pachpan': 55,
+      'chhappan': 56, 'sattawan': 57, 'atthawan': 58, 'unsath': 59, 'saath': 60,
+      'iksath': 61, 'baasath': 62, 'tirsath': 63, 'chausath': 64, 'painsath': 65,
+      'chhiyasath': 66, 'sadsath': 67, 'ardsath': 68, 'unhattar': 69, 'sattar': 70,
+      'ikhattar': 71, 'bahattar': 72, 'tihattar': 73, 'chauhattar': 74, 'pachhattar': 75,
+      'chhiyahattar': 76, 'sathattar': 77, 'athattar': 78, 'unyasi': 79, 'unasi': 79,
+      'assi': 80, 'ikyasi': 81, 'ikiyasi': 81, 'bayasi': 82, 'byasi': 82, 'tirasi': 83,
+      'chaurasi': 84, 'pachasi': 85, 'chhiyasi': 86, 'satasi': 87, 'athasi': 88,
+      'nawasi': 89, 'navasi': 89, 'nabbe': 90, 'ikyanve': 91, 'banve': 92,
+      'tiranve': 93, 'chauranve': 94, 'pachananve': 95, 'chhiyanve': 96,
+      'santanve': 97, 'anthanve': 98, 'ninyanve': 99,
+      'sau': 100, 'so': 100
+    };
+
+    const ENGLISH_NUMBER_WORDS = {
+      'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+      'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+      'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
+      'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
+      'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50, 'sixty': 60,
+      'seventy': 70, 'eighty': 80, 'ninety': 90, 'hundred': 100
+    };
+
+    const DIGIT_WORDS = {
+      'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4',
+      'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9',
+      'ek': '1', 'do': '2', 'teen': '3', 'chaar': '4', 'char': '4',
+      'paanch': '5', 'panch': '5', 'chhah': '6', 'che': '6', 'saat': '7',
+      'sat': '7', 'aath': '8', 'ath': '8', 'nau': '9', 'no': '9'
+    };
+
+    function parseNumberInText(text) {
+      if (!text) return null;
+      const s = normalizeIndicDigits(text).toLowerCase().trim();
+
+      // 1. Direct regex for panel-specific numbers e.g. "panel 80", "p-80", "p80", "panel 8 0", "panel 8 1"
+      const panelMatch = s.match(/(?:panel|ccms|p)\s*[-–—:]?\s*(\d+(?:\s+\d+)*)\b/i)
+        || s.match(/\b(\d+(?:\s+\d+)*)\s*(?:number|no\.?|num)?\s*(?:panel|ccms)\b/i);
+      if (panelMatch) {
+        const digits = panelMatch[1].replace(/\s+/g, '');
+        return parseInt(digits, 10);
+      }
+
+      // 2. Direct sequence of digits anywhere in string with possible spaces e.g. "80", "8 0", "1 0 1", "2 1 5"
+      const digitSeqMatch = s.match(/\b\d+(?:\s+\d+)*\b/);
+      if (digitSeqMatch) {
+        const digits = digitSeqMatch[0].replace(/\s+/g, '');
+        return parseInt(digits, 10);
+      }
+
+      // 3. Spoken single digit word sequences (e.g. "eight zero" -> 80, "one zero one" -> 101, "chaar paanch" -> 45)
+      const words = s.split(/[\s-]+/);
+      const digitIndices = [];
+      words.forEach((w, i) => {
+        if (DIGIT_WORDS[w] !== undefined) digitIndices.push(i);
+      });
+      if (digitIndices.length >= 2) {
+        let isConsecutive = true;
+        for (let k = 1; k < digitIndices.length; k++) {
+          if (digitIndices[k] !== digitIndices[k - 1] + 1) { isConsecutive = false; break; }
+        }
+        if (isConsecutive) {
+          const numStr = digitIndices.map(i => DIGIT_WORDS[words[i]]).join('');
+          return parseInt(numStr, 10);
+        }
+      }
+
+      // 4. Hindi compound numbers e.g. "ek sau ek" -> 101, "do sau pandrah" -> 215, "assi" -> 80
+      let hindiTotal = 0;
+      let hasHindi = false;
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (w === 'sau' || w === 'so') {
+          hasHindi = true;
+          hindiTotal = (hindiTotal || 1) * 100;
+        } else if (HINDI_NUMBER_WORDS[w] !== undefined) {
+          hasHindi = true;
+          const val = HINDI_NUMBER_WORDS[w];
+          if (i + 1 < words.length && (words[i + 1] === 'sau' || words[i + 1] === 'so')) {
+            hindiTotal = val * 100;
+            i++;
+          } else {
+            hindiTotal += val;
+          }
+        }
+      }
+      if (hasHindi && hindiTotal > 0) return hindiTotal;
+
+      // 5. English compound numbers e.g. "eighty", "eighty one", "one hundred one", "two hundred fifteen"
+      let engTotal = 0;
+      let hasEng = false;
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (w === 'hundred') {
+          hasEng = true;
+          engTotal = (engTotal || 1) * 100;
+        } else if (ENGLISH_NUMBER_WORDS[w] !== undefined) {
+          hasEng = true;
+          const val = ENGLISH_NUMBER_WORDS[w];
+          if (i + 1 < words.length && words[i + 1] === 'hundred') {
+            engTotal = val * 100;
+            i++;
+          } else {
+            engTotal += val;
+          }
+        }
+      }
+      if (hasEng && engTotal > 0) return engTotal;
+
+      return null;
+    }
+
+    const CITY_ALIASES = [
+      // Multi-word cities MUST come before single-word cities
+      {
+        city: 'North-Guwahati',
+        hiName: 'उत्तर गुवाहाटी',
+        asName: 'উত্তৰ গুৱাহাটী',
+        aliases: [
+          'north-guwahati', 'north guwahati', 'uttar guwahati', 'guwahati north', 'north guhati', 'north gawahati',
+          'north gohati', 'north gauhati', 'north guwahat', 'nort guwahati', 'nooth guwahati', 'not guwahati',
+          'उत्तर गुवाहाटी', 'नॉर्थ गुवाहाटी', 'नार्थ गुवाहाटी', 'उत्तरी गुवाहाटी', 'उत्तर गोहाटी', 'नॉर्थ गोहाटी', 'नार्थ गोहाटी', 'उतर गुवाहाटी', 'उत्तर ग्वाहाटी',
+          'উত্তৰ গুৱাহাটী', 'উত্তর গুয়াহাটি', 'নৰ্থ গুৱাহাটী', 'নর্থ গুয়াহাটি', 'উত্তৰ গোৱাহাটী', 'উত্তর গোয়াহাটি', 'গুৱাহাটী উত্তৰ'
+        ]
+      },
+      {
+        city: 'North Lakhimpur',
+        hiName: 'उत्तर लखीमपुर',
+        asName: 'উত্তৰ লখিমপুৰ',
+        aliases: [
+          'north lakhimpur', 'north lakhim pur', 'lakhimpur', 'lakhim pur', 'uttar lakhimpur', 'north lakimpur', 'lakhimpore', 'lokhimpur',
+          'उत्तर लखीमपुर', 'नॉर्थ लखीमपुर', 'नार्थ लखीमपुर', 'उत्तरी लखीमपुर', 'लखीमपुर',
+          'উত্তৰ লখিমপুৰ', 'উত্তর লখিমপুর', 'লখিমপুৰ', 'লক্ষীমপুৰ', 'লখিমপুর', 'নৰ্থ লখিমপুৰ'
+        ]
+      },
+      {
+        city: 'Dibrugarh',
+        hiName: 'डिब्रूगढ़',
+        asName: 'ডিব্ৰুগড়',
+        aliases: [
+          'dibrugarh', 'dibru garh', 'debrugarh', 'dibrugar', 'debrogarh', 'debroogarh', 'dibrugorh', 'de bru garh', 'dubrugarh', 'dibrughat', 'dibrughar', 'dibru',
+          'डिब्रूगढ़', 'डिब्रूगढ', 'डिबरूगढ़', 'डबरूगढ़', 'डिब्रूगर', 'दिब्रूगढ़', 'डिब्रूगड़', 'डिब्रू',
+          'ডিব্ৰুগড়', 'ডিব্রুগড়', 'দিব্ৰুগড়', 'ডিব্ৰুগৰ', 'ডিব্ৰুগড়', 'ডিব্রুগড়', 'ডিব্ৰু'
+        ]
+      },
+      {
+        city: 'Tezpur',
+        hiName: 'तेजपुर',
+        asName: 'তেজপুৰ',
+        aliases: [
+          'tezpur', 'tez pur', 'tejpur', 'tej pur', 'tespur', 'taspur', 'taste pur', 'test pur', 'tage pur', 'tezpoor', 'tezpura', 'tezpore',
+          'तेजपुर', 'तेज़पुर', 'तेजपूर', 'तेज़पूर', 'टेजपुर', 'तेजपुरम',
+          'তেজপুৰ', 'তেজপুর', 'তেজপুৰৰ'
+        ]
+      },
+      {
+        city: 'Silchar',
+        hiName: 'सिलचर',
+        asName: 'শিলচৰ',
+        aliases: [
+          'silchar', 'sil car', 'sealchar', 'seal char', 'shilchar', 'silcher', 'silsar', 'seal car', 'cilchar', 'cill char', 'shilcher', 'silchar town',
+          'सिलचर', 'शिलचर', 'सिल्चर', 'शिल्चर', 'सिलचार', 'शीलचर', 'सिलचर',
+          'শিলচৰ', 'শিলচর', 'চিলচৰ', 'চিলচর', 'সিলচৰ', 'সিলচর'
+        ]
+      },
+      {
+        city: 'Tinsukia',
+        hiName: 'तिनसुकिया',
+        asName: 'তিনিচুকীয়া',
+        aliases: [
+          'tinsukia', 'tin sukia', 'tinsukiya', 'tinsukhiya', 'teen sukia', 'tin shukia', 'tinshukia', 'tinsukia town',
+          'तिनसुकिया', 'तिनसुखिया', 'तीनसुकिया', 'तिनसुकिया', 'तीनसुखिया',
+          'তিনিচুকীয়া', 'তিনিচুকিয়া', 'তিনিচুকীয়া', 'তিনসুকিয়া', 'তিনিচুকিয়া'
+        ]
+      },
+      {
+        city: 'Nagaon',
+        hiName: 'नागांव',
+        asName: 'নগাঁও',
+        aliases: [
+          'nagaon', 'nowgong', 'na gaon', 'no gone', 'nagoan', 'naogaon', 'nagaun', 'nawgaon', 'nagaon town',
+          'नागांव', 'नगांव', 'नौगांव', 'नागाँव', 'नगाँव', 'नागौ',
+          'নগাঁও', 'নগাওঁ', 'নওগাঁও', 'নগাও'
+        ]
+      },
+      {
+        city: 'Jorhat',
+        hiName: 'जोरहाट',
+        asName: 'যোৰহাট',
+        aliases: [
+          'jorhat', 'jor hat', 'jorhaat', 'jorehat', 'jorhut', 'your heart',
+          'जोरहाट', 'जोरहट', 'जोरहात',
+          'যোৰহাট', 'জোৰহাট', 'জোরহাট', 'যোৰহাত'
+        ]
+      },
+      {
+        city: 'Nalbari',
+        hiName: 'नलबाड़ी',
+        asName: 'নলবাৰী',
+        aliases: [
+          'nalbari', 'nal bari', 'nalbadi', 'nolbari', 'null bari', 'nalbaari',
+          'नलबाड़ी', 'नलबाडी', 'नलवारी', 'नलबारी',
+          'নলবাৰী', 'নলবাড়ি', 'নলবাৰি', 'নলবাৰীৰ'
+        ]
+      },
+      {
+        city: 'Bongaigaon',
+        hiName: 'बोंगाईगांव',
+        asName: 'বঙাইগাঁও',
+        aliases: [
+          'bongaigaon', 'bongai gaon', 'bongaigaun', 'bangaigaon', 'bungai gaon', 'bongaon',
+          'बोंगाईगांव', 'बोंगाईगाँव', 'बंगाइगांव',
+          'বঙাইগাঁও', 'বঙ্গাইগাঁও', 'বংগাইগাঁও', 'বঙাইগাওঁ'
+        ]
+      },
+      {
+        city: 'Golaghat',
+        hiName: 'गोलाघाट',
+        asName: 'গোলাঘাট',
+        aliases: [
+          'golaghat', 'gola ghat', 'golaghut', 'goal ghat', 'golaghaat',
+          'गोलाघाट', 'गोलाघट', 'गोलाघात',
+          'গোলাঘাট', 'গলাঘাট'
+        ]
+      }
+    ];
+
+    const ALL_CITY_ALIAS_FLAT = [];
+    const CITY_META_BY_NAME = new Map();
+    for (const entry of CITY_ALIASES) {
+      CITY_META_BY_NAME.set(entry.city, entry);
+      for (const alias of entry.aliases) {
+        ALL_CITY_ALIAS_FLAT.push({ alias: alias.normalize('NFC').toLowerCase(), city: entry.city });
+      }
+    }
+    ALL_CITY_ALIAS_FLAT.sort((a, b) => b.alias.length - a.alias.length);
+
+    const PHONETIC_MAP = [
+      [/\b(?:penal|panal|pannel|channel|final|candle|canal|banner|flannel|fanel|pnl)\b/gi, 'panel'],
+      [/\b(?:word|board|war|what|bird|wad|wourd|warr)\b(?=\s*(?:no\.?|number)?\s*(?:\d+|[a-z]+))/gi, 'ward'],
+      [/\b(?:faze|faiz|face|fase|fees|place)\b(?=\s*(?:1|2|3|one|two|three|r|y|b|red|yellow|blue))/gi, 'phase'],
+      // Hindi & Assamese action phrasing (no \b on Unicode Indic scripts!)
+      [/(?:पैनल|পেনেল)/gi, ' panel '],
+      [/(?:लाइटें|लाइट|बत्ती|बत्तियां|লাইটবোৰ|লাইট|বাতি)/gi, ' lights '],
+      [/(?:दिखाओ|दिखाइए|बताओ|बताइए|खोलो|देखाओ|লোকেশ্বন|লোকেশন|দেখুৱাওক|চাওক|দেখাও|বিচাৰক)/gi, ' show '],
+      [/(?:कितनी|कितने|कितना|কত|কিমান)/gi, ' how many '],
+      [/(?:सबसे ज्यादा|सबसे अधिक|সৰ্বাধিক|আটাইতকৈ বেছি)/gi, ' highest '],
+      [/(?:सबसे कम|আটাইতকৈ কম)/gi, ' lowest '],
+      [/(?:किस शहर|कहाँ|कहां|কোন চহৰ|ক’ত|কত আছে)/gi, ' which city '],
+      // Assam Cities Acoustic Normalization (English ASR variations)
+      [/\b(?:nowgong|na gaon|no gone|nagoan|naogaon)\b/gi, 'nagaon'],
+      [/\b(?:debrugarh|dibrugar|dibru garh|debrogarh|debroogarh|dibrugorh)\b/gi, 'dibrugarh'],
+      [/\b(?:nal bari|nalbadi|nolbari)\b/gi, 'nalbari'],
+      [/\b(?:tejpur|taste pur|tez pur|tespur|taspur)\b/gi, 'tezpur'],
+      [/\b(?:sealchar|sil car|shilchar|silcher|silsar)\b/gi, 'silchar'],
+      [/\b(?:lakhim pur|north lakhim pur|lakhimpur|uttar lakhimpur)\b/gi, 'north lakhimpur'],
+      [/\b(?:gola ghat|golaghat)\b/gi, 'golaghat'],
+      [/\b(?:bongai gaon|bongaigaun|bangaigaon)\b/gi, 'bongaigaon'],
+      [/\b(?:tin sukia|tinsukiya|tinsukhiya)\b/gi, 'tinsukia'],
+      [/\b(?:uttar guwahati|north guwahati|guwahati north|north gohati|north guhati)\b/gi, 'north-guwahati'],
+      [/\b(?:jor hat|jorhat|jorhaat)\b/gi, 'jorhat'],
+      // Hinglish phrasing
+      [/\b(?:kitne?|kitna|kitni)\s+(?:light|lights|battiyan|batti)\s*(?:hai|hain)?\b/gi, 'how many lights'],
+      [/\b(?:me|mein|par|pe)\s+(?:kitne?|kitna)\s+light\b/gi, 'how many lights'],
+      [/\b(?:kaha|kahan)\s+hai\b/gi, 'where is'],
+      [/\b(?:dikhao|batao|bataiye|search karo|khojo|dekho)\b/gi, 'show'],
+      [/\bkul\s+(?:light|lights|battiyan)\b/gi, 'total lights'],
+      [/\bsab\s+(?:light|lights|battiyan)\b/gi, 'all lights']
+    ];
+
+    function normalizePhonetics(text) {
+      let s = (text || '').normalize('NFC').toLowerCase();
+      for (const [re, rep] of PHONETIC_MAP) {
+        s = s.replace(re, rep);
+      }
+      return s.replace(/\s+/g, ' ').trim();
+    }
+
+    function detectQueryLanguage(raw) {
+      const s = String(raw || '').normalize('NFC');
+      if (/[\u0980-\u09FF]/.test(s) || /\b(?:dekhuwa|kimaan|kiman|sohor|axom|asom)\b/i.test(s) || currentVoiceLang === 'as-IN') {
+        return /[\u0900-\u097F]/.test(s) ? 'hi' : 'as';
+      }
+      if (/[\u0900-\u097F]/.test(s) || /\b(?:dikhao|batao|kitne|kitna|shahar|sabse)\b/i.test(s) || currentVoiceLang === 'hi-IN') {
+        return 'hi';
+      }
+      return 'en';
+    }
+
+    function matchCityInText(rawText) {
+      if (!rawText) return null;
+      const nfcLower = String(rawText).normalize('NFC').toLowerCase().trim();
+      const phonLower = normalizePhonetics(rawText);
+
+      // 1. Exact alias substring match across English, Hindi (Devanagari), and Assamese/Bengali scripts
+      // Longest aliases are checked first ("North-Guwahati" before "Guwahati", "North Lakhimpur" before "Lakhimpur")
+      for (const { alias, city } of ALL_CITY_ALIAS_FLAT) {
+        if (nfcLower.includes(alias) || phonLower.includes(alias)) {
+          return city;
+        }
+      }
+
+      // 2. Also check dynamically discovered lookupCities
+      for (const [cLower, cName] of lookupCities.entries()) {
+        const cleanKey = cLower.replace(/[-_]+/g, ' ');
+        if (nfcLower.includes(cLower) || nfcLower.includes(cleanKey) || phonLower.includes(cLower) || phonLower.includes(cleanKey)) {
+          return cName;
+        }
+      }
+
+      // 3. Fuzzy match against Latin tokens (handles noisy TV mic transcriptions like "debrogarh", "tej poor", "silcher")
+      const cleanTokens = phonLower
+        .replace(/^(?:can you\s+)?(?:please\s+)?(?:show|open|locate|find|search|search for|go to|focus|zoom to|where is|tell me about)\s+/i, '')
+        .replace(/\b(?:city|town|municipality|location|map|lights?|assam)\b/gi, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+
+      if (cleanTokens.length > 0 && /^[a-z0-9\s-]+$/.test(cleanTokens.join(' '))) {
+        const cleanedPhrase = cleanTokens.join(' ');
+        let bestCity = null;
+        let bestSim = 0;
+        for (const entry of CITY_ALIASES) {
+          for (const alias of entry.aliases) {
+            if (!/^[a-z0-9\s-]+$/.test(alias)) continue;
+            const sim = calcStringSimilarity(cleanedPhrase, alias);
+            if (sim > bestSim) {
+              bestSim = sim;
+              bestCity = entry.city;
+            }
+          }
+          // Single-token check (e.g. if user spoke "Tezpur city")
+          for (const tk of cleanTokens) {
+            if (tk.length < 4) continue;
+            const sim = calcStringSimilarity(tk, entry.city.toLowerCase().replace('-', ' '));
+            if (sim > bestSim) {
+              bestSim = sim;
+              bestCity = entry.city;
+            }
+          }
+        }
+        if (bestCity && bestSim >= 0.74) {
+          return bestCity;
+        }
+      }
+
+      return null;
+    }
+
+    function levenshteinDist(a, b) {
+      if (!a.length) return b.length;
+      if (!b.length) return a.length;
+      const matrix = [];
+      for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+      for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+      for (let i = 1; i <= b.length; i++) {
+        for (let j = 1; j <= a.length; j++) {
+          matrix[i][j] = b.charAt(i - 1) === a.charAt(j - 1)
+            ? matrix[i - 1][j - 1]
+            : Math.min(matrix[i - 1][j - 1] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j] + 1);
+        }
+      }
+      return matrix[b.length][a.length];
+    }
+
+    function calcStringSimilarity(s1, s2) {
+      const longer = s1.length > s2.length ? s1 : s2;
+      const shorter = s1.length > s2.length ? s2 : s1;
+      if (longer.length === 0) return 1.0;
+      return (longer.length - levenshteinDist(longer, shorter)) / parseFloat(longer.length);
+    }
+
+    function playTone(type) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'start') {
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (type === 'success') {
+          osc.frequency.setValueAtTime(587.33, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        } else if (type === 'error') {
+          osc.frequency.setValueAtTime(260, now);
+          osc.frequency.linearRampToValueAtTime(180, now + 0.18);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.linearRampToValueAtTime(0, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        }
+      } catch (_) {}
+    }
+
+    function speakResponse(text, langOverride) {
+      if (voiceFeedbackMuted || !('speechSynthesis' in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        const targetLang = langOverride || currentVoiceLang || 'en-IN';
+        utterance.lang = targetLang;
+        utterance.rate = 1.02;
+        utterance.pitch = 1.0;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const base = targetLang.split('-')[0].toLowerCase();
+        const matchVoice = voices.find(v => v.lang.toLowerCase() === targetLang.toLowerCase())
+          || (base === 'as' ? voices.find(v => /as|bn/i.test(v.lang)) : null)
+          || voices.find(v => v.lang.toLowerCase().startsWith(base))
+          || voices.find(v => v.lang.toLowerCase() === 'en-in');
+        if (matchVoice) utterance.voice = matchVoice;
+        window.speechSynthesis.speak(utterance);
+      } catch (_) {}
+    }
+
+    function setVoiceCard(state, title, message = '', subtext = '') {
+      const card = byId('voiceCard');
+      const badge = byId('voiceStatusBadge');
+      const body = byId('voiceAnswerBody');
+      const sub = byId('voiceSubtext');
+      const btn = byId('voiceSearchBtn');
+
+      badge.className = `voice-status-badge ${state}`;
+      badge.textContent = title;
+      btn.className = `voice-search-btn ${state}`;
+
+      if (state === 'idle') {
+        card.classList.add('hidden');
+        btn.title = 'Voice Search (Ctrl+Shift+V)';
+      } else {
+        card.classList.remove('hidden');
+        if (message !== undefined && message !== null) body.innerHTML = message;
+        sub.textContent = subtext || '';
+      }
+    }
+
+    function setupVoiceSearch() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const voiceBtn = byId('voiceSearchBtn');
+
+      const muteBtn = byId('voiceMuteToggle');
+      muteBtn.textContent = voiceFeedbackMuted ? '🔇' : '🔊';
+      muteBtn.title = voiceFeedbackMuted ? 'Voice Audio: Muted (Click to enable)' : 'Voice Audio: Enabled (Click to mute)';
+      muteBtn.addEventListener('click', () => {
+        voiceFeedbackMuted = !voiceFeedbackMuted;
+        localStorage.setItem('assam_voice_muted', voiceFeedbackMuted);
+        muteBtn.textContent = voiceFeedbackMuted ? '🔇' : '🔊';
+        muteBtn.title = voiceFeedbackMuted ? 'Voice Audio: Muted (Click to enable)' : 'Voice Audio: Enabled (Click to mute)';
+        if (voiceFeedbackMuted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      });
+
+      const langBtn = byId('voiceLangToggle');
+      langBtn.textContent = langLabels[currentVoiceLang];
+      langBtn.addEventListener('click', () => {
+        const nextIdx = (langOptions.indexOf(currentVoiceLang) + 1) % langOptions.length;
+        currentVoiceLang = langOptions[nextIdx];
+        localStorage.setItem('assam_voice_lang', currentVoiceLang);
+        langBtn.textContent = langLabels[currentVoiceLang];
+        showToast(`🎤 Voice language: ${langLabels[currentVoiceLang]} (${currentVoiceLang})`);
+      });
+
+      byId('voiceCloseBtn').addEventListener('click', () => {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        clearTimeout(silenceTimer);
+        if (isListening) {
+          try { recognition.stop(); } catch (_) {}
+          isListening = false;
+        }
+        setVoiceCard('idle', '🎤 Idle');
+      });
+
+      if (!SpeechRecognition) {
+        voiceBtn.title = 'Web Speech Recognition not supported in this browser';
+        voiceBtn.style.opacity = '0.5';
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 10;
+      let activeRecognitionLang = currentVoiceLang;
+
+      function stopAndProcessCandidates() {
+        clearTimeout(silenceTimer);
+        if (!isListening && sessionCandidates.size === 0 && !liveTextSpoken) return;
+        isListening = false;
+        setVoiceCard('processing', '⏳ Processing...');
+        playTone('start');
+        try { recognition.stop(); } catch (_) {}
+
+        const candidates = Array.from(sessionCandidates);
+        if (liveTextSpoken && !candidates.includes(liveTextSpoken)) candidates.unshift(liveTextSpoken);
+
+        const result = evaluateBestVoiceCandidate(candidates);
+        if (!result || result.score === 0) {
+          playTone('error');
+          setVoiceCard('error', '❌ Not Found', `No matching city, panel, or road found for "<em>${esc(liveTextSpoken)}</em>".`, 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar"');
+          speakResponse('No matching city, panel or road found.');
+          return;
+        }
+
+        executeVoiceResult(result);
+      }
+
+      recognition.onstart = () => {
+        isListening = true;
+        sessionCandidates.clear();
+        liveTextSpoken = '';
+        playTone('start');
+        setVoiceCard('listening', '🔴 Listening...', 'Speak any city, panel or question (English / हिंदी / অসমীয়া):', 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar", "डिब्रूगढ़", "তেজপুৰ"');
+      };
+
+      recognition.onresult = event => {
+        let interimText = '';
+        let finalText = '';
+
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const res = event.results[i];
+          for (let j = 0; j < res.length; j++) {
+            const transcript = res[j].transcript.trim();
+            if (transcript) sessionCandidates.add(transcript);
+          }
+          if (res.isFinal) finalText += res[0].transcript + ' ';
+          else interimText += res[0].transcript;
+        }
+
+        liveTextSpoken = (finalText + interimText).trim();
+        if (liveTextSpoken) {
+          byId('searchInput').value = liveTextSpoken;
+          byId('clearSearch').style.display = 'flex';
+          setVoiceCard('listening', '🎙️ Hearing you...', `<em>"${esc(liveTextSpoken)}"</em>`, 'Processing location…');
+        }
+
+        clearTimeout(silenceTimer);
+        if (finalText.trim()) {
+          silenceTimer = setTimeout(() => {
+            if (isListening) stopAndProcessCandidates();
+          }, 120);
+        } else {
+          // If interim result already matches an unambiguous city name, auto-finalize smoothly after 950ms
+          const quickCity = liveTextSpoken ? matchCityInText(liveTextSpoken) : null;
+          silenceTimer = setTimeout(() => {
+            if (isListening) stopAndProcessCandidates();
+          }, quickCity ? 950 : 1500);
+        }
+      };
+
+      recognition.onerror = event => {
+        clearTimeout(silenceTimer);
+        // Automatic browser fallback for Assamese (as-IN -> bn-IN -> en-IN) on Smart TVs / Desktop
+        if (event.error === 'language-not-supported') {
+          const fallbackLang = activeRecognitionLang === 'as-IN' ? 'bn-IN' : (activeRecognitionLang !== 'en-IN' ? 'en-IN' : '');
+          if (fallbackLang) {
+            activeRecognitionLang = fallbackLang;
+            try {
+              recognition.lang = fallbackLang;
+              recognition.start();
+              showToast(`🎤 Switched speech recognizer to ${fallbackLang} for compatibility`);
+              return;
+            } catch (_) {}
+          }
+        }
+
+        isListening = false;
+        playTone('error');
+        if (event.error === 'not-allowed') {
+          setVoiceCard('error', '❌ Error', 'Microphone permission required. Please allow microphone access in your browser address bar.', '');
+          speakResponse('Microphone permission required.');
+        } else if (event.error === 'no-speech') {
+          setVoiceCard('error', '❌ Please try again', 'No voice detected. Please click the mic and speak clearly.', '');
+          speakResponse('Please try again.');
+        } else {
+          setVoiceCard('error', '❌ Error', `Voice error: ${event.error}`, 'Please click mic to try again.');
+        }
+      };
+
+      recognition.onend = () => {
+        clearTimeout(silenceTimer);
+        if (isListening) {
+          if (sessionCandidates.size > 0 || liveTextSpoken) stopAndProcessCandidates();
+          else {
+            isListening = false;
+            setVoiceCard('idle', '🎤 Idle');
+          }
+        }
+      };
+
+      function triggerVoice() {
+        if (isListening) {
+          if (sessionCandidates.size > 0 || liveTextSpoken) stopAndProcessCandidates();
+          else {
+            try { recognition.stop(); } catch (_) {}
+            isListening = false;
+            setVoiceCard('idle', '🎤 Idle');
+          }
+        } else {
+          try {
+            // If user selected Assamese (as-IN) and browser prefers bn-IN/as-IN, start with currentVoiceLang
+            activeRecognitionLang = currentVoiceLang;
+            recognition.lang = currentVoiceLang;
+            recognition.start();
+          } catch (e) {
+            console.warn('Voice start:', e);
+            try {
+              recognition.stop();
+              setTimeout(() => { try { recognition.start(); } catch (_) {} }, 150);
+            } catch (_) {}
+          }
+        }
+      }
+
+      voiceBtn.addEventListener('click', triggerVoice);
+
+      document.addEventListener('keydown', e => {
+        if (e.ctrlKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
+          e.preventDefault();
+          triggerVoice();
+        }
+      });
+    }
+
+    function evaluateBestVoiceCandidate(candidates) {
+      if (!candidates || candidates.length === 0) return null;
+      let best = null;
+      for (const cand of candidates) {
+        const text = (cand || '').trim();
+        if (!text) continue;
+        const res = processVoiceQueryCandidate(text);
+        if (!res) continue;
+
+        if (!best) {
+          best = res;
+        } else if (res.score > best.score) {
+          best = res;
+        } else if (res.score === best.score) {
+          if (res.type === 'panel' && best.type === 'panel') {
+            if ((res.panelNum || 0) > (best.panelNum || 0)) best = res;
+          } else if ((res.title || '').length > (best.title || '').length) {
+            best = res;
+          }
+        }
+      }
+      return best;
+    }
+
+    function isAnalyticalQuestion(lower) {
+      if (!lower) return false;
+      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|rank|ranking|compare|summary|report|overview|breakdown|city[\s-]?wise|each city|per panel|average|avg|load|overload|overloaded|surveyor|executive|sabse|kis city|kis shahar|kitne|kitna|kaun)\b/i.test(lower)
+        || /\?$/.test(lower);
+    }
+
+    function computeAssamAnalytics() {
+      let totalLights = 0, totalCcmsLights = 0, totalPanels = 0, totalPoles = 0, totalSingleDec = 0, totalDoubleDec = 0;
+      const cities = new Map();
+      const panelsMap = new Map();
+      const roadsMap = new Map();
+      const contractorsMap = new Map();
+      const surveyorsMap = new Map();
+      const polesMap = new Map();
+
+      for (const meta of CITY_ALIASES) {
+        cities.set(meta.city, {
+          city: meta.city, lights: 0, ccmsLights: 0,
+          panels: 0, poles: 0, singleDec: 0, doubleDec: 0, roads: new Set(), totalRows: 0
+        });
+      }
+
+      for (let i = 0; i < allRecords.length; i++) {
+        const r = allRecords[i];
+        const cs = cities.get(r.city);
+        if (cs) cs.totalRows++;
+
+        if (r.kind === 'panel') {
+          totalPanels++;
+          if (cs) cs.panels++;
+        } else if (r.kind === 'pole') {
+          totalPoles++;
+          if (cs) cs.poles++;
+        } else {
+          totalLights++;
+          if (cs) {
+            cs.lights++;
+            if (r.lane) cs.roads.add(r.lane);
+          }
+          if (r.kind === 'single-decorative') {
+            totalSingleDec++;
+            if (cs) cs.singleDec++;
+          } else if (r.kind === 'double-decorative') {
+            totalDoubleDec++;
+            if (cs) cs.doubleDec++;
+          } else {
+            totalCcmsLights++;
+            if (cs) cs.ccmsLights++;
+          }
+          if (r.panelKey) {
+            if (!panelsMap.has(r.panelKey)) {
+              panelsMap.set(r.panelKey, { key: r.panelKey, label: r.panel, city: r.city, lane: r.lane, lights: 0 });
+            }
+            const ps = panelsMap.get(r.panelKey);
+            ps.lights++;
+          }
+          if (r.lane) {
+            const rk = `${r.city}::${r.lane}`;
+            if (!roadsMap.has(rk)) {
+              roadsMap.set(rk, { label: r.lane, city: r.city, lights: 0 });
+            }
+            const rs = roadsMap.get(rk);
+            rs.lights++;
+          }
+        }
+
+        if (r.contractor) {
+          const ck = r.contractor.trim();
+          if (!contractorsMap.has(ck)) contractorsMap.set(ck, { name: ck, lights: 0, panels: 0, cities: new Set() });
+          const cObj = contractorsMap.get(ck);
+          if (r.kind === 'panel') cObj.panels++;
+          else if (r.kind !== 'pole') cObj.lights++;
+          if (r.city) cObj.cities.add(r.city);
+        }
+
+        if (r.surveyor) {
+          const sk = r.surveyor.trim();
+          if (!surveyorsMap.has(sk)) surveyorsMap.set(sk, { name: sk, count: 0, cities: new Set() });
+          const sObj = surveyorsMap.get(sk);
+          sObj.count++;
+          if (r.city) sObj.cities.add(r.city);
+        }
+
+        if (r.pole) {
+          const pk = r.pole.trim();
+          polesMap.set(pk, (polesMap.get(pk) || 0) + 1);
+        }
+      }
+
+      const cityList = Array.from(cities.values()).filter(c => c.lights > 0 || c.panels > 0 || c.poles > 0).map(c => ({
+        ...c,
+        decorative: c.singleDec + c.doubleDec,
+        roadCount: c.roads.size,
+        lightsPerPanel: c.panels > 0 ? (c.lights / c.panels) : 0
+      }));
+
+      return {
+        totalLights, totalCcmsLights, totalPanels, totalPoles,
+        totalSingleDec, totalDoubleDec,
+        totalDecorative: totalSingleDec + totalDoubleDec,
+        totalRows: allRecords.length,
+        avgLightsPerPanel: totalPanels > 0 ? (totalLights / totalPanels) : 0,
+        cityList,
+        panelList: Array.from(panelsMap.values()),
+        roadList: Array.from(roadsMap.values()),
+        contractorList: Array.from(contractorsMap.values()),
+        surveyorList: Array.from(surveyorsMap.values()).sort((a, b) => b.count - a.count),
+        poleList: Array.from(polesMap.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
+      };
+    }
+
+    function answerAssamAnalyticsQuestion(raw) {
+      const q = normalizePhonetics(raw);
+      const lower = q.toLowerCase().replace(/[?,.!।|]+$/, '').trim();
+      if (!isAnalyticalQuestion(lower)) return null;
+
+      const stats = computeAssamAnalytics();
+      const cityList = stats.cityList;
+      if (cityList.length === 0) return null;
+
+      const isLowest = /\b(?:lowest|minimum|min|least|fewest|smallest|kam|sabse kam)\b/i.test(lower);
+      const isPanelIntent = /\b(?:panel|panels|ccms)\b/i.test(lower);
+      const isRoadIntent = /\b(?:road|roads|lane|lanes|bye lane|street)\b/i.test(lower);
+      const isSingleDecIntent = /\b(?:single decorative|single dec)\b/i.test(lower);
+      const isDoubleDecIntent = /\b(?:double decorative|double dec)\b/i.test(lower);
+      const isDecIntent = isSingleDecIntent || isDoubleDecIntent || /\b(?:decorative|ornamental)\b/i.test(lower);
+      const isContractorIntent = /\b(?:contractor|contractors|contactor|vendor|agency)\b/i.test(lower);
+      const isSurveyorIntent = /\b(?:surveyor|surveyors|team|surveyed)\b/i.test(lower);
+      const isPoleMaterialIntent = /\b(?:gi|rcc|ms|octagonal|pole type|pole types|material)\b/i.test(lower);
+      const isPoleIntent = /\b(?:pole|poles)\b/i.test(lower) || isPoleMaterialIntent;
+      const isLoadRatioIntent = /\b(?:per panel|lights per panel|average|avg|ratio|overload|overloaded|load|capacity)\b/i.test(lower);
+      const isCityWiseTableIntent = /\b(?:city[\s-]?wise|each city|by city|all cities breakdown|breakdown by city|executive summary)\b/i.test(lower)
+        || (isDecIntent && isPoleIntent);
+
+      const mentionedCity = matchCityInText(raw) || matchCityInText(q);
+      const qLang = detectQueryLanguage(raw);
+      const langSpeechTag = qLang === 'hi' ? 'hi-IN' : (qLang === 'as' ? 'bn-IN' : 'en-IN');
+
+      // 0. City-Wise Breakdown Table (Light, 1x Dec, 2x Dec, Poles, Panels)
+      if (isCityWiseTableIntent && !mentionedCity) {
+        const sorted = [...cityList].sort((a, b) => b.lights - a.lights);
+        const tblRows = sorted.map(c => `
+          <tr>
+            <td style="padding:3px 5px;border-bottom:1px solid #e2e8f0;font-weight:700;">${esc(c.city.replace('-', ' '))}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;">${c.ccmsLights.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#0d9488;">${c.singleDec.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#7c3aed;">${c.doubleDec.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#475569;">${c.poles.toLocaleString()}</td>
+            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#ea580c;">${c.panels}</td>
+          </tr>`).join('');
+        const tableHtml = `
+          <div style="font-size:12px;margin-bottom:4px;"><strong>📊 City-Wise Asset Breakdown:</strong></div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <thead>
+                <tr style="background:#f1f5f9;color:#334155;">
+                  <th style="padding:4px 5px;text-align:left;">City</th>
+                  <th style="padding:4px 4px;text-align:right;">Light</th>
+                  <th style="padding:4px 4px;text-align:right;">1x Dec</th>
+                  <th style="padding:4px 4px;text-align:right;">2x Dec</th>
+                  <th style="padding:4px 4px;text-align:right;">Poles</th>
+                  <th style="padding:4px 4px;text-align:right;">Panels</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tblRows}
+                <tr style="background:#f8fafc;font-weight:800;border-top:2px solid #94a3b8;">
+                  <td style="padding:4px 5px;">TOTAL</td>
+                  <td style="padding:4px 4px;text-align:right;">${stats.totalCcmsLights.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#0d9488;">${stats.totalSingleDec.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#7c3aed;">${stats.totalDoubleDec.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#475569;">${stats.totalPoles.toLocaleString()}</td>
+                  <td style="padding:4px 4px;text-align:right;color:#ea580c;">${stats.totalPanels}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>`;
+        return {
+          type: 'analytics', score: 150, title: 'City-Wise Asset Breakdown',
+          action: 'show_all', speechLang: langSpeechTag,
+          speech: `Across Assam, there are ${stats.totalCcmsLights} standard lights, ${stats.totalSingleDec} single decorative lights, ${stats.totalDoubleDec} double decorative lights, ${stats.totalPoles} poles, and ${stats.totalPanels} panels.`,
+          answer: tableHtml
+        };
+      }
+
+      // 1. Specific City Question
+      if (mentionedCity) {
+        const cs = cityList.find(c => c.city === mentionedCity);
+        if (cs) {
+          const cityNameDisp = cs.city.replace('-', ' ');
+          if (isPoleIntent) {
+            return {
+              type: 'analytics', score: 140, title: `${cityNameDisp} · Poles`,
+              action: 'filter_city_poles', city: cs.city, speechLang: langSpeechTag,
+              speech: `${cityNameDisp} has ${cs.poles} standalone poles recorded.`,
+              answer: `🏗️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.poles.toLocaleString()}</strong> standalone poles (along with ${cs.lights.toLocaleString()} lights).`
+            };
+          }
+          if (isPanelIntent && !isLoadRatioIntent) {
+            return {
+              type: 'analytics', score: 140, title: `${cityNameDisp} · Panels`,
+              action: 'filter_city_panels', city: cs.city, speechLang: langSpeechTag,
+              speech: `${cityNameDisp} has ${cs.panels} CCMS control panels serving ${cs.lights} lights.`,
+              answer: `🅿️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.panels.toLocaleString()}</strong> CCMS panels managing <strong>${cs.lights.toLocaleString()}</strong> lights (avg ${cs.lightsPerPanel.toFixed(1)} lights/panel).`
+            };
+          }
+          if (isDecIntent) {
+            return {
+              type: 'analytics', score: 140, title: `${cityNameDisp} · Decorative`,
+              action: 'filter_city_all', city: cs.city, speechLang: langSpeechTag,
+              speech: `${cityNameDisp} has ${cs.decorative} decorative lights: ${cs.singleDec} single decorative and ${cs.doubleDec} double decorative.`,
+              answer: `✨ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.decorative.toLocaleString()}</strong> decorative lights (${cs.singleDec.toLocaleString()} Single, ${cs.doubleDec.toLocaleString()} Double).`
+            };
+          }
+          return {
+            type: 'analytics', score: 140, title: `${cityNameDisp} Summary`,
+            action: 'filter_city_all', city: cs.city, speechLang: langSpeechTag,
+            speech: `${cityNameDisp} has ${cs.lights} total lights, including ${cs.ccmsLights} standard lights, ${cs.singleDec} single decorative, ${cs.doubleDec} double decorative, ${cs.poles} poles, and ${cs.panels} panels.`,
+            answer: `📍 <strong>${esc(cityNameDisp)} Summary:</strong><br>• 💡 Lights: <strong>${cs.ccmsLights.toLocaleString()}</strong> · 1x Dec: <strong>${cs.singleDec.toLocaleString()}</strong> · 2x Dec: <strong>${cs.doubleDec.toLocaleString()}</strong><br>• 🅿️ Panels: <strong>${cs.panels}</strong> · 🏗️ Poles: <strong>${cs.poles.toLocaleString()}</strong>`
+          };
+        }
+      }
+
+      // 2. Contractor Breakdown
+      if (isContractorIntent) {
+        const sorted = [...stats.contractorList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
+        if (sorted.length > 0) {
+          const top = sorted[0];
+          const topRows = sorted.slice(0, 5).map((c, idx) =>
+            `${idx + 1}. <strong>${esc(c.name)}</strong>: ${c.lights.toLocaleString()} lights · ${c.panels}P (${c.cities.size} ${c.cities.size === 1 ? 'city' : 'cities'})`
+          ).join('<br>');
+          return {
+            type: 'analytics', score: 138, title: 'Contractor Leaderboard',
+            action: 'none', speechLang: langSpeechTag,
+            speech: `${top.name} manages the ${isLowest ? 'fewest' : 'most'} lights with ${top.lights} street lights across ${top.cities.size} cities.`,
+            answer: `👷 <strong>Contractors Ranked by Managed Lights (${sorted.length}):</strong><br>${topRows}`
+          };
+        }
+      }
+
+      // 3. Surveyor Leaderboard
+      if (isSurveyorIntent) {
+        const top = stats.surveyorList[0];
+        const rows = stats.surveyorList.slice(0, 6).map((s, idx) =>
+          `${idx + 1}. <strong>${esc(s.name)}</strong>: ${s.count.toLocaleString()} assets (${s.cities.size} ${s.cities.size === 1 ? 'city' : 'cities'})`
+        ).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Surveyor Leaderboard',
+          action: 'none', speechLang: langSpeechTag,
+          speech: top ? `${top.name} has surveyed the most assets with ${top.count} entries.` : 'No surveyor data recorded.',
+          answer: `📋 <strong>Top Surveyors (${stats.surveyorList.length} total):</strong><br>${rows || 'No surveyor names found'}`
+        };
+      }
+
+      // 4. Pole Queries
+      if (isPoleIntent) {
+        if (!isPoleMaterialIntent && /\b(?:city|cities|town|municipality|which|most|highest|max|lowest|least|fewest|top|rank|kis|sabse|kaun)\b/i.test(lower)) {
+          const sorted = [...cityList].sort((a, b) => isLowest ? (a.poles - b.poles || a.lights - b.lights) : (b.poles - a.poles || b.lights - a.lights));
+          const top = sorted[0];
+          const rows = sorted.slice(0, 7).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: <strong>${c.poles.toLocaleString()}</strong> poles (${c.lights.toLocaleString()} lights)`).join('<br>');
+          return {
+            type: 'analytics', score: 145, title: isLowest ? 'Lowest Poles City' : 'Highest Poles City',
+            action: top.poles > 0 ? 'filter_city_poles' : 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+            speech: isLowest
+              ? `${top.city.replace('-', ' ')} has the lowest number of poles with ${top.poles}. Total poles across Assam is ${stats.totalPoles}.`
+              : `${top.city.replace('-', ' ')} has the highest number of poles with ${top.poles} out of ${stats.totalPoles} total poles.`,
+            answer: `🏗️ <strong>${isLowest ? 'Cities with Lowest Poles' : 'Cities with Highest Poles'} (Total: ${stats.totalPoles.toLocaleString()}):</strong><br>${rows}`
+          };
+        }
+        const top = stats.poleList[0];
+        const rows = stats.poleList.slice(0, 5).map(p => `• <strong>${esc(p.name)}</strong>: ${p.count.toLocaleString()}`).join('<br>');
+        return {
+          type: 'analytics', score: 138, title: 'Pole Type Breakdown',
+          action: 'none', speechLang: langSpeechTag,
+          speech: top ? `Most common pole type is ${top.name} with ${top.count} units. Total standalone poles: ${stats.totalPoles}.` : 'No pole data found.',
+          answer: `🏗️ <strong>Pole Materials &amp; Standalone Poles (${stats.totalPoles.toLocaleString()}):</strong><br>${rows || 'No pole metadata recorded'}`
+        };
+      }
+
+      // 5. Lights-Per-Panel Load Ratio
+      if (isLoadRatioIntent) {
+        if (/\b(?:city|cities|which|top|highest|lowest)\b/i.test(lower)) {
+          const sorted = [...cityList].filter(c => c.panels > 0).sort((a, b) => isLowest ? a.lightsPerPanel - b.lightsPerPanel : b.lightsPerPanel - a.lightsPerPanel);
+          const top = sorted[0];
+          const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: <strong>${c.lightsPerPanel.toFixed(1)}</strong> lights/panel (${c.lights.toLocaleString()}L / ${c.panels}P)`).join('<br>');
+          return {
+            type: 'analytics', score: 142, title: 'Panel Load Ratio by City',
+            action: 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+            speech: `Network average is ${stats.avgLightsPerPanel.toFixed(1)} lights per panel. ${top.city.replace('-', ' ')} has the ${isLowest ? 'lowest' : 'highest'} load at ${top.lightsPerPanel.toFixed(1)} lights per panel.`,
+            answer: `⚡ <strong>Avg ${stats.avgLightsPerPanel.toFixed(1)} Lights/Panel Across Dataset:</strong><br>${rows}`
+          };
+        }
+        const sortedPanels = [...stats.panelList].sort((a, b) => b.lights - a.lights);
+        const top = sortedPanels[0];
+        const rows = sortedPanels.slice(0, 4).map((p, i) => `${i + 1}. <strong>${esc(p.label)}</strong> (${esc(p.city.replace('-', ' '))}): <strong>${p.lights}</strong> lights`).join('<br>');
+        return {
+          type: 'analytics', score: 140, title: 'Heaviest Loaded Panels',
+          action: 'activate_panel', panel: searchCatalog.panels.find(p => p.key === top.key) || top, speechLang: langSpeechTag,
+          speech: `Average is ${stats.avgLightsPerPanel.toFixed(1)} lights per panel. Highest loaded panel is ${top.label} in ${top.city} with ${top.lights} lights.`,
+          answer: `⚡ <strong>Top Panels by Load (Avg: ${stats.avgLightsPerPanel.toFixed(1)} lights/panel):</strong><br>${rows}`
+        };
+      }
+
+      // 6. Largest / Smallest Panel
+      if (isPanelIntent && !/\b(?:city|cities|municipality|town)\b/i.test(lower)) {
+        const sortedPanels = [...stats.panelList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
+        if (sortedPanels.length > 0) {
+          const top = sortedPanels[0];
+          const topListHtml = sortedPanels.slice(0, 3).map((p, i) => `${i + 1}. <strong>${esc(p.label)}</strong> (${esc(p.city.replace('-', ' '))}): ${p.lights} lights`).join('<br>');
+          return {
+            type: 'analytics', score: 140, title: isLowest ? 'Smallest Panel' : 'Largest Panel',
+            action: 'activate_panel', panel: searchCatalog.panels.find(p => p.key === top.key) || top, speechLang: langSpeechTag,
+            speech: `${top.label} in ${top.city} has ${top.lights} lights connected.`,
+            answer: `⚡ <strong>${isLowest ? 'Smallest Panels' : 'Top Panels by Connected Lights'}:</strong><br>${topListHtml}`
+          };
+        }
+      }
+
+      // 7. Top Road by Light Count
+      if (isRoadIntent && !/\b(?:city|cities|municipality|town)\b/i.test(lower)) {
+        const sortedRoads = [...stats.roadList].sort((a, b) => b.lights - a.lights);
+        if (sortedRoads.length > 0) {
+          const top = sortedRoads[0];
+          const topHtml = sortedRoads.slice(0, 3).map((r, i) => `${i + 1}. <strong>${esc(r.label)}</strong> (${esc(r.city.replace('-', ' '))}): ${r.lights} lights`).join('<br>');
+          return {
+            type: 'analytics', score: 138, title: 'Top Road by Lights',
+            action: 'filter_road', road: top, speechLang: langSpeechTag,
+            speech: `${top.label} in ${top.city} ranks first with ${top.lights} lights.`,
+            answer: `🛣️ <strong>Top Roads by Light Count:</strong><br>${topHtml}`
+          };
+        }
+      }
+
+      // 8. Which City has Highest/Lowest Panels?
+      if (isPanelIntent && /\b(?:city|cities|town|municipality|which|most|highest|max|lowest|least|top|rank|kis|sabse)\b/i.test(lower)) {
+        const sorted = [...cityList].sort((a, b) => isLowest ? (a.panels - b.panels) : (b.panels - a.panels));
+        const top = sorted[0];
+        const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.panels} panels (${c.lights.toLocaleString()} lights)`).join('<br>');
+        return {
+          type: 'analytics', score: 145, title: isLowest ? 'Fewest Panels City' : 'Highest Panels City',
+          action: 'filter_city_panels', city: top.city, speechLang: langSpeechTag,
+          speech: `${top.city.replace('-', ' ')} has the ${isLowest ? 'fewest' : 'highest number of'} panels with ${top.panels} CCMS panels.`,
+          answer: `🅿️ <strong>${isLowest ? 'Cities with Fewest Panels' : 'Cities with Highest Panels'}:</strong><br>${rows}`
+        };
+      }
+
+      // 9. Decorative / Single Decorative / Double Decorative City Ranking
+      if (isDecIntent) {
+        const field = isDoubleDecIntent ? 'doubleDec' : (isSingleDecIntent ? 'singleDec' : 'decorative');
+        const label = isDoubleDecIntent ? 'Double Decorative' : (isSingleDecIntent ? 'Single Decorative' : 'Decorative');
+        const totalForField = isDoubleDecIntent ? stats.totalDoubleDec : (isSingleDecIntent ? stats.totalSingleDec : stats.totalDecorative);
+        const sorted = [...cityList].sort((a, b) => isLowest ? a[field] - b[field] : b[field] - a[field]);
+        const top = sorted[0];
+        const rows = sorted.slice(0, 5).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c[field].toLocaleString()} (${c.singleDec} Single, ${c.doubleDec} Double)`).join('<br>');
+        return {
+          type: 'analytics', score: 142, title: `${label} Lights`,
+          action: 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+          speech: `Total ${label.toLowerCase()} lights across Assam is ${totalForField}. ${top.city.replace('-', ' ')} leads with ${top[field]}.`,
+          answer: `✨ <strong>Total ${label}: ${totalForField.toLocaleString()}</strong> (${stats.totalSingleDec.toLocaleString()} Single · ${stats.totalDoubleDec.toLocaleString()} Double)<br>${rows}`
+        };
+      }
+
+      // 10. Which City has Highest / Lowest Total Lights?
+      if (/\b(?:city|cities|town|municipality|which|top|ranking|rank|most|highest|lowest|least|fewest|smallest|largest|biggest)\b/i.test(lower) && /\b(?:lights?|assets?|ranking|rank|city|cities)\b/i.test(lower)) {
+        const sorted = [...cityList].sort((a, b) => isLowest ? a.lights - b.lights : b.lights - a.lights);
+        const top = sorted[0];
+        const countToShow = /\b(?:all|ranking|rank|top 10|top 5|list|compare|summary)\b/i.test(lower) ? 11 : 4;
+        const rows = sorted.slice(0, countToShow).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: ${c.lights.toLocaleString()} lights (${c.panels}P)`).join('<br>');
+        return {
+          type: 'analytics', score: 145, title: isLowest ? 'Lowest Lights City' : 'Highest Lights City',
+          action: 'filter_city_all', city: top.city, speechLang: langSpeechTag,
+          speech: isLowest
+            ? `${top.city.replace('-', ' ')} has the lowest number of lights with ${top.lights} street lights.`
+            : `${top.city.replace('-', ' ')} has the highest number of lights with ${top.lights} street lights across ${top.panels} panels.`,
+          answer: `🏆 <strong>${isLowest ? 'Cities with Fewest Street Lights' : 'Cities with Highest Street Lights'}:</strong><br>${rows}`
+        };
+      }
+
+      // 11. Overall Summary / Total Question
+      if (/\b(?:total|overall|summary|overview|assam|how many lights|how many panels)\b/i.test(lower)) {
+        return {
+          type: 'analytics', score: 132, title: 'Assam Survey Summary',
+          action: 'show_all', speechLang: langSpeechTag,
+          speech: `Across Assam, there are ${stats.totalLights} total lights, ${stats.totalPanels} panels, and ${stats.totalPoles} standalone poles.`,
+          answer: `📈 <strong>Assam Survey Summary:</strong><br>• 💡 Total Lights: <strong>${stats.totalLights.toLocaleString()}</strong> (Standard: ${stats.totalCcmsLights.toLocaleString()} · 1x Dec: ${stats.totalSingleDec.toLocaleString()} · 2x Dec: ${stats.totalDoubleDec.toLocaleString()})<br>• 🅿️ Panels: <strong>${stats.totalPanels}</strong> · 🏗️ Poles: <strong>${stats.totalPoles.toLocaleString()}</strong>`
+        };
+      }
+
+      return null;
+    }
+
+    function processVoiceQueryCandidate(raw) {
+      const q = normalizePhonetics(raw);
+      const lower = q.toLowerCase().replace(/[?,.!।|]+$/, '').trim();
+      const qLang = detectQueryLanguage(raw);
+      const langSpeechTag = qLang === 'hi' ? 'hi-IN' : (qLang === 'as' ? 'bn-IN' : 'en-IN');
+
+      // 0. Intelligent Analytics Questions
+      const analyticsRes = answerAssamAnalyticsQuestion(raw);
+      if (analyticsRes) return analyticsRes;
+
+      // 1. Direct City Match
+      const matchedCity = matchCityInText(raw) || matchCityInText(lower);
+      if (matchedCity) {
+        const count = allRecords.filter(r => r.city === matchedCity && r.kind !== 'panel' && r.kind !== 'pole').length;
+        const disp = matchedCity.replace('-', ' ');
+        let title = disp;
+        let speech = `Showing ${disp}, ${count} lights.`;
+        let answer = `Located <strong>${esc(disp)}</strong> (${count.toLocaleString()} lights).`;
+        if (qLang === 'hi') {
+          title = disp;
+          speech = `${disp} दिखाया जा रहा है, कुल ${count} लाइटें।`;
+          answer = `📍 <strong>${esc(disp)}</strong> दिखाया जा रहा है (<strong>${count.toLocaleString()}</strong> लाइटें)।`;
+        } else if (qLang === 'as') {
+          title = disp;
+          speech = `${disp} দেখুওৱা হৈছে, মুঠ ${count} টা লাইট।`;
+          answer = `📍 <strong>${esc(disp)}</strong> দেখুওৱা হৈছে (<strong>${count.toLocaleString()}</strong> টা লাইট)।`;
+        }
+        return {
+          type: 'city',
+          score: 120,
+          city: matchedCity,
+          title,
+          count,
+          speechLang: langSpeechTag,
+          speech,
+          answer
+        };
+      }
+
+      // 2. Ward Query ("Ward 11", "Ward No 11", "वार्ड 11", "ৱাৰ্ড ১১")
+      const detectedWard = parseWardQuery(raw) || parseWardQuery(lower);
+      if (detectedWard !== null) {
+        const isAssamese = /[\u0980-\u09FF]|ৱাৰ্ড|নম্বৰ|নং/i.test(raw);
+        const isHindi = /[\u0900-\u097F]|वार्ड|नंबर|नम्बर/i.test(raw);
+        let title = 'Ward ' + detectedWard;
+        let speech = 'Ward ' + detectedWard + ' selected.';
+        let answer = '📍 <strong>Ward ' + detectedWard + '</strong> selected.';
+        if (isAssamese) {
+          title = 'ৱাৰ্ড ' + detectedWard;
+          speech = 'ৱাৰ্ড ' + detectedWard + ' বাছনি কৰা হৈছে।';
+          answer = '📍 <strong>ৱাৰ্ড ' + detectedWard + '</strong> বাছনি কৰা হৈছে।';
+        } else if (isHindi) {
+          title = 'वार्ड ' + detectedWard;
+          speech = 'वार्ड ' + detectedWard + ' चुना गया।';
+          answer = '📍 <strong>वार्ड ' + detectedWard + '</strong> चुना गया।';
+        }
+        return {
+          type: 'ward',
+          ward: String(detectedWard),
+          score: 110,
+          title,
+          speech,
+          answer
+        };
+      }
+
+      // 3. Panel Commands
+      const isPanelIntent = /\b(?:panel|ccms)\b/i.test(lower)
+        || /\bp\s*[-–—:]?\s*\d+/i.test(lower)
+        || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|road)\b/i.test(lower));
+
+      if (isPanelIntent) {
+        const num = parseNumberInText(lower);
+        if (num !== null) {
+          const pTarget = String(num);
+          const matchedPanel = searchCatalog.panels.find(p => {
+            const pNumMatch = p.label.match(/(?:panel|p)\s*(?:no\.?|number)?\s*[-–—:]?\s*(\d+)/i);
+            return pNumMatch && parseInt(pNumMatch[1], 10) === num;
+          });
+          if (matchedPanel) {
+            const pNumMatch = matchedPanel.label.match(/(?:panel|p)\s*(?:no\.?|number)?\s*[-–—:]?\s*(\d+)/i);
+            const matchedNum = pNumMatch ? parseInt(pNumMatch[1], 10) : num;
+            return {
+              type: 'panel',
+              score: 100 + (matchedNum >= 100 ? 5 : matchedNum >= 10 ? 3 : 1),
+              panel: matchedPanel,
+              panelNum: matchedNum,
+              title: matchedPanel.label,
+              speech: `Panel ${matchedPanel.label} found. ${matchedPanel.count} lights connected.`,
+              answer: `Panel <strong>${matchedPanel.label}</strong> found in ${matchedPanel.city} with <strong>${matchedPanel.count}</strong> connected points.`
+            };
+          }
+        }
+      }
+
+      // 4. Road Substring or Token Match
+      for (const r of searchCatalog.roads) {
+        const roadClean = r.label.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        if (roadClean.length >= 3 && (lower.includes(roadClean) || roadClean.includes(lower))) {
+          return {
+            type: 'road',
+            score: 95,
+            road: r,
+            title: r.label,
+            speech: `${r.label} located in ${r.city}.`,
+            answer: `<strong>${r.label}</strong> located in ${r.city} with <strong>${r.count}</strong> lights.`
+          };
+        }
+      }
+
+      // 5. Fuzzy Match across all Roads
+      let bestRoad = null;
+      let bestSim = 0;
+      for (let i = 0; i < searchCatalog.roads.length; i++) {
+        const r = searchCatalog.roads[i];
+        const rTokens = r.label.toLowerCase().split(/\s+/);
+        const cTokens = lower.split(/\s+/);
+        let sumScore = 0;
+        for (const ct of cTokens) {
+          let maxT = 0;
+          for (const rt of rTokens) {
+            const sim = calcStringSimilarity(ct, rt);
+            if (sim > maxT) maxT = sim;
+          }
+          sumScore += maxT;
+        }
+        const avgScore = sumScore / cTokens.length;
+        if (avgScore > bestSim) {
+          bestSim = avgScore;
+          bestRoad = r;
+        }
+      }
+      if (bestRoad && bestSim >= 0.72) {
+        return {
+          type: 'road',
+          score: 85,
+          road: bestRoad,
+          title: bestRoad.label,
+          speech: `${bestRoad.label} located in ${bestRoad.city}.`,
+          answer: `<strong>${bestRoad.label}</strong> located in ${bestRoad.city} with <strong>${bestRoad.count}</strong> lights.`
+        };
+      }
+
+      return {
+        type: 'general',
+        score: 40,
+        query: raw,
+        title: raw,
+        speech: `Searching for ${raw}.`,
+        answer: `Searched: "<strong>${esc(raw)}</strong>"`
+      };
+    }
+
+    function executeVoiceResult(result) {
+      playTone('success');
+      setVoiceCard('success', `✅ ${result.title}`, result.answer, '');
+
+      if (result.type === 'analytics') {
+        activeLegendFilter = '';
+        if (result.action === 'filter_city_panels') {
+          byId('citySelect').value = result.city;
+          byId('searchInput').value = '';
+          byId('clearSearch').style.display = 'none';
+          activeLegendFilter = 'panel';
+          showPanelMarkers = true;
+          if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
+          clearActiveCircuit(false);
+          applyFilters(true);
+        } else if (result.action === 'filter_city_poles') {
+          byId('citySelect').value = result.city;
+          byId('searchInput').value = '';
+          byId('clearSearch').style.display = 'none';
+          activeLegendFilter = 'pole';
+          clearActiveCircuit(false);
+          applyFilters(true);
+        } else if (result.action === 'filter_city_all') {
+          byId('citySelect').value = result.city;
+          byId('searchInput').value = '';
+          byId('clearSearch').style.display = 'none';
+          clearActiveCircuit(false);
+          applyFilters(true);
+        } else if (result.action === 'show_all') {
+          byId('citySelect').value = '';
+          byId('searchInput').value = '';
+          byId('clearSearch').style.display = 'none';
+          clearActiveCircuit(false);
+          applyFilters(true);
+        } else if (result.action === 'activate_panel' && result.panel) {
+          if (result.panel.city && byId('citySelect').value && byId('citySelect').value !== result.panel.city) {
+            byId('citySelect').value = result.panel.city;
+          }
+          byId('searchInput').value = result.panel.label;
+          byId('clearSearch').style.display = 'flex';
+          activatePanelCircuit(result.panel.key, true);
+        } else if (result.action === 'filter_road' && result.road) {
+          if (result.road.city) byId('citySelect').value = result.road.city;
+          byId('searchInput').value = result.road.label;
+          byId('clearSearch').style.display = 'flex';
+          clearActiveCircuit(false);
+          applyFilters(true);
+        }
+      } else if (result.type === 'city') {
+        activeLegendFilter = '';
+        if (byId('roadSearchInput')) byId('roadSearchInput').value = '';
+        if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
+        byId('citySelect').value = result.city;
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        clearActiveCircuit(false);
+        applyFilters(true);
+      } else if (result.type === 'panel') {
+        if (result.panel.city && byId('citySelect').value && byId('citySelect').value !== result.panel.city) {
+          byId('citySelect').value = result.panel.city;
+        }
+        byId('searchInput').value = result.panel.label;
+        byId('clearSearch').style.display = 'flex';
+        activatePanelCircuit(result.panel.key, true);
+      } else if (result.type === 'ward') {
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        clearActiveCircuit(false);
+        showToast(`🏛️ Ward ${result.ward}`);
+      } else if (result.type === 'road') {
+        if (result.road.city && byId('citySelect').value && byId('citySelect').value !== result.road.city) {
+          byId('citySelect').value = result.road.city;
+        }
+        byId('searchInput').value = result.road.label;
+        byId('clearSearch').style.display = 'flex';
+        clearActiveCircuit(false);
+        applyFilters(true);
+      } else {
+        byId('searchInput').value = result.query;
+        byId('clearSearch').style.display = 'flex';
+        applyFilters(true);
+      }
+
+      speakResponse(result.speech, result.speechLang);
+    }
+
+    // =========================================================================
+    // 8. EVENT BINDINGS & MANUAL CSV DRAG-AND-DROP
+    // =========================================================================
+    function bindEvents() {
+      const fileInput = byId('csvFileInput');
+      const dropCard = byId('dropCard');
+
+      fileInput.addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (file) processManualCsvFile(file);
+        e.target.value = '';
+      });
+
+      byId('uploadCsvBtn').addEventListener('click', () => {
+        showManualUploadPrompt();
+      });
+
+      byId('manualSelectBtn').addEventListener('click', () => {
+        fileInput.click();
+      });
+
+      byId('cancelUploadBtn').addEventListener('click', () => {
+        byId('uploadOverlay').classList.add('hidden');
+      });
+
+      byId('clearCacheBtn').addEventListener('click', async () => {
+        await clearDatasetFromCache();
+        hasCachedCsv = false;
+        allRecords = [];
+        filteredList = [];
+        activePanelKey = '';
+        activeLegendFilter = '';
+        clearActiveCircuit(false);
+        if (bulkCanvasLayer) bulkCanvasLayer.redraw();
+        updateStatsAndRoads([]);
+        updateHeaderInfo('No CSV Loaded', 0, '—');
+        showManualUploadPrompt('Saved CSV cleared. Please upload a CSV file.');
+      });
+
+      byId('lockAppBtn').addEventListener('click', () => {
+        try { sessionStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+        byId('appRoot').hidden = true;
+        byId('loginOverlay').classList.remove('hidden');
+        byId('loginError').classList.remove('visible');
+        byId('loginPasswordInput').value = '';
+        setTimeout(() => byId('loginPasswordInput').focus(), 60);
+      });
+
+      dropCard.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropCard.classList.add('dragover');
+      });
+      dropCard.addEventListener('dragleave', () => {
+        dropCard.classList.remove('dragover');
+      });
+      dropCard.addEventListener('drop', e => {
+        e.preventDefault();
+        dropCard.classList.remove('dragover');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) processManualCsvFile(file);
+      });
+
+      // Reset View Button (never wipes cached CSV!)
+      byId('resetBtn').addEventListener('click', () => {
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        byId('citySelect').value = '';
+        byId('roadSearchInput').value = '';
+        byId('clearRoadSearch').style.display = 'none';
+        activeLegendFilter = '';
+        showPanelMarkers = true;
+        if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
+        clearActiveCircuit(false);
+        applyFilters(true);
+        showToast('↻ View reset to full loaded dataset');
+      });
+
+      // Panel Marker Checkbox Toggle
+      if (byId('showPanelMarkers')) {
+        byId('showPanelMarkers').addEventListener('change', e => {
+          showPanelMarkers = e.target.checked;
+          renderViewportSmart();
+        });
+      }
+
+      // Click on Legend Items to Highlight Related Items
+      byId('customLegend').addEventListener('click', e => {
+        const btn = e.target.closest('.legend-item[data-legend-key]');
+        if (!btn) return;
+        const key = btn.dataset.legendKey;
+        if (activeLegendFilter === key) {
+          activeLegendFilter = '';
+          showToast('Showing all map assets');
+        } else {
+          activeLegendFilter = key;
+          if (key === 'panel') {
+            showPanelMarkers = true;
+            if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
+          }
+          const labels = {
+            'panel': '🅿️ Showing all CCMS Control Panels',
+            'light': '💡 Showing all Street Lights',
+            'single-decorative': '✨ Showing all Single Decorative lights',
+            'double-decorative': '✨ Showing all Double Decorative lights',
+            'pole': '🏗️ Showing all Standalone Poles'
+          };
+          showToast(labels[key] || `Filtering: ${key}`);
+        }
+        clearActiveCircuit(false);
+        applyFilters(false);
+      });
+
+      const topLights = byId('topStatLights');
+      if (topLights) {
+        topLights.closest('.top-stat').addEventListener('click', () => {
+          activeLegendFilter = activeLegendFilter === 'all-lights' ? '' : 'all-lights';
+          showToast(activeLegendFilter === 'all-lights' ? '💡 Showing all Street Lights' : 'Showing all map assets');
+          clearActiveCircuit(false);
+          applyFilters(false);
+        });
+      }
+      const topPanels = byId('topStatPanels');
+      if (topPanels) {
+        topPanels.closest('.top-stat').addEventListener('click', () => {
+          activeLegendFilter = activeLegendFilter === 'panel' ? '' : 'panel';
+          if (activeLegendFilter === 'panel') {
+            showPanelMarkers = true;
+            if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
+          }
+          showToast(activeLegendFilter === 'panel' ? '🅿️ Highlighting all CCMS Panels' : 'Showing all map assets');
+          clearActiveCircuit(false);
+          applyFilters(false);
+        });
+      }
+
+      const sideAssets = byId('statAssets');
+      if (sideAssets) {
+        sideAssets.closest('.stat').addEventListener('click', () => {
+          activeLegendFilter = '';
+          showToast('Showing all filtered assets');
+          clearActiveCircuit(false);
+          applyFilters(false);
+        });
+      }
+      const sideLights = byId('statLights');
+      if (sideLights) {
+        sideLights.closest('.stat').addEventListener('click', () => {
+          activeLegendFilter = activeLegendFilter === 'all-lights' ? '' : 'all-lights';
+          showToast(activeLegendFilter === 'all-lights' ? '💡 Showing all Street Lights' : 'Showing all map assets');
+          clearActiveCircuit(false);
+          applyFilters(false);
+        });
+      }
+      const sidePanels = byId('statPanels');
+      if (sidePanels) {
+        sidePanels.closest('.stat').addEventListener('click', () => {
+          activeLegendFilter = activeLegendFilter === 'panel' ? '' : 'panel';
+          if (activeLegendFilter === 'panel') {
+            showPanelMarkers = true;
+            if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
+          }
+          showToast(activeLegendFilter === 'panel' ? '🅿️ Highlighting all CCMS Panels' : 'Showing all map assets');
+          clearActiveCircuit(false);
+          applyFilters(false);
+        });
+      }
+
+      const toggleBtn = byId('toggleDashboardBtn');
+      if (toggleBtn) toggleBtn.addEventListener('click', toggleDashboardPanels);
+      if (byId('closeSidebarBtn')) byId('closeSidebarBtn').addEventListener('click', toggleDashboardPanels);
+      if (byId('sidebarBackdrop')) byId('sidebarBackdrop').addEventListener('click', toggleDashboardPanels);
+
+      const fsBtn = byId('fullscreenBtn');
+      const updateFsBtnLabel = () => {
+        if (!fsBtn) return;
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        fsBtn.textContent = isFs ? '✕ Exit Fullscreen' : '⛶ Fullscreen';
+      };
+      if (fsBtn) {
+        fsBtn.addEventListener('click', () => {
+          const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+          if (!isFs) {
+            const docEl = document.documentElement;
+            if (docEl.requestFullscreen) docEl.requestFullscreen();
+            else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+          } else {
+            if (document.exitFullscreen) document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          }
+        });
+      }
+      document.addEventListener('fullscreenchange', () => {
+        updateFsBtnLabel();
+        setTimeout(() => { if (map) map.invalidateSize({ animate: false }); }, 200);
+      });
+      document.addEventListener('webkitfullscreenchange', () => {
+        updateFsBtnLabel();
+        setTimeout(() => { if (map) map.invalidateSize({ animate: false }); }, 200);
+      });
+
+      document.querySelectorAll('[data-map-layer]').forEach(btn => {
+        btn.addEventListener('click', () => setBasemap(btn.dataset.mapLayer));
+      });
+
+      byId('clearCircuitBtn').addEventListener('click', () => {
+        byId('searchInput').value = '';
+        byId('clearSearch').style.display = 'none';
+        clearActiveCircuit(true);
+      });
+
+      byId('citySelect').addEventListener('change', () => {
+        activeLegendFilter = '';
+        if (byId('roadSearchInput')) byId('roadSearchInput').value = '';
+        if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
+        clearActiveCircuit(false);
+        applyFilters(true);
+      });
+
+      const searchInput = byId('searchInput');
+      let searchDebounce;
+      searchInput.addEventListener('input', () => {
+        const val = searchInput.value;
+        byId('clearSearch').style.display = val.trim() ? 'flex' : 'none';
+        renderSearchDropdown(val);
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => {
+          if (activePanelKey) activePanelKey = '';
+          applyFilters(false);
+        }, 140);
+      });
+
+      searchInput.addEventListener('focus', () => {
+        renderSearchDropdown(searchInput.value);
+      });
+
+      searchInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = searchInput.value.trim();
+          byId('searchDropdown').classList.remove('active');
+          if (!val) return;
+          const res = processVoiceQueryCandidate(val);
+          if (res && (res.type === 'analytics' || res.type === 'panel' || res.type === 'city' || res.type === 'ward' || res.type === 'road')) {
+            executeVoiceResult(res);
+          } else {
+            applyFilters(true);
+          }
+        }
+      });
+
+      document.addEventListener('click', e => {
+        if (!e.target.closest('.map-search-control')) {
+          byId('searchDropdown').classList.remove('active');
+        }
+      });
+
+      byId('clearSearch').addEventListener('click', () => {
+        searchInput.value = '';
+        byId('clearSearch').style.display = 'none';
+        byId('searchDropdown').classList.remove('active');
+        clearActiveCircuit(false);
+        applyFilters(true);
+        searchInput.focus();
+      });
+
+      const chipsEl = byId('cityChips');
+      chipsEl.addEventListener('click', e => {
+        const chip = e.target.closest('.chip');
+        if (!chip) return;
+        byId('citySelect').value = chip.dataset.city;
+        activeLegendFilter = '';
+        if (byId('roadSearchInput')) byId('roadSearchInput').value = '';
+        if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
+        clearActiveCircuit(false);
+        applyFilters(true);
+      });
+
+      let isChipDrag = false, chipStartX = 0, chipScrollLeft = 0;
+      chipsEl.addEventListener('mousedown', e => {
+        isChipDrag = true;
+        chipStartX = e.pageX - chipsEl.offsetLeft;
+        chipScrollLeft = chipsEl.scrollLeft;
+      });
+      window.addEventListener('mouseup', () => { isChipDrag = false; });
+      chipsEl.addEventListener('mouseleave', () => { isChipDrag = false; });
+      chipsEl.addEventListener('mousemove', e => {
+        if (!isChipDrag) return;
+        e.preventDefault();
+        const x = e.pageX - chipsEl.offsetLeft;
+        chipsEl.scrollLeft = chipScrollLeft - (x - chipStartX) * 1.5;
+      });
+
+      const roadSearch = byId('roadSearchInput');
+      roadSearch.addEventListener('input', () => {
+        const q = roadSearch.value.trim();
+        byId('clearRoadSearch').style.display = q ? 'block' : 'none';
+        renderRoadList(q);
+      });
+
+      byId('clearRoadSearch').addEventListener('click', () => {
+        roadSearch.value = '';
+        byId('clearRoadSearch').style.display = 'none';
+        renderRoadList('');
+        roadSearch.focus();
+      });
+
+      byId('roadList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-road]');
+        if (!btn) return;
+        searchInput.value = btn.dataset.road;
+        byId('clearSearch').style.display = 'flex';
+        clearActiveCircuit(false);
+        applyFilters(true);
+        if (window.innerWidth <= 768 && !document.body.classList.contains('dashboard-hidden')) {
+          toggleDashboardPanels();
+        }
+      });
+
+      document.querySelector('.map-wrap').addEventListener('click', e => {
+        const btn = e.target.closest('[data-panel-key]');
+        if (btn && btn.dataset.panelKey) {
+          activatePanelCircuit(btn.dataset.panelKey, true);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9. MANUAL CSV UPLOAD HANDLER (Saves Once in IndexedDB for Fast Reloads)
+    // =========================================================================
+    function processManualCsvFile(file) {
+      byId('uploadOverlay').classList.remove('hidden');
+      byId('overlayTitle').textContent = 'Processing Survey CSV…';
+      byId('manualSelectBtn').style.display = 'none';
+      byId('cancelUploadBtn').style.display = 'none';
+      byId('clearCacheBtn').style.display = 'none';
+      byId('progressBar').style.display = 'block';
+      byId('progressFill').style.width = '30%';
+      byId('uploadStatusText').textContent = `Reading "${file.name}"…`;
+
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: async results => {
+          byId('progressFill').style.width = '80%';
+          const parsed = normalizeCsvRows(results.data || []);
+          if (parsed.length === 0) {
+            showManualUploadPrompt('No valid Latitude / Longitude coordinates found in this CSV. Please check the file.');
+            return;
+          }
+
+          allRecords = parsed;
+          hasCachedCsv = true;
+          const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+          await saveDatasetToCache({
+            fileName: file.name,
+            savedAt: nowStr,
+            records: allRecords
+          });
+
+          byId('uploadOverlay').classList.add('hidden');
+          updateHeaderInfo(file.name, allRecords.length, nowStr);
+          byId('citySelect').value = '';
+          byId('searchInput').value = '';
+          byId('clearSearch').style.display = 'none';
+          activeLegendFilter = '';
+          clearActiveCircuit(false);
+          buildSearchCatalog();
+          buildCityControls();
+          applyFilters(true);
+          showToast(`✅ Loaded & saved ${allRecords.length.toLocaleString()} assets from ${file.name}`);
+        },
+        error: err => {
+          showManualUploadPrompt(`Could not parse "${file.name}": ${err && err.message ? err.message : 'Parse error'}`);
+        }
+      });
+    }
+    // =========================================================================
+    // 10. FILTERING & ZERO-HANG VIEWPORT RENDERING
+    // =========================================================================
+    function buildCityControls() {
+      const prevCity = byId('citySelect') ? byId('citySelect').value : '';
+      const lightCounts = new Map();
+      const assetCounts = new Map();
+      let totalAllLights = 0;
+
+      allRecords.forEach(r => {
+        assetCounts.set(r.city, (assetCounts.get(r.city) || 0) + 1);
+        if (r.kind !== 'panel' && r.kind !== 'pole') {
+          lightCounts.set(r.city, (lightCounts.get(r.city) || 0) + 1);
+          totalAllLights++;
+        }
+      });
+
+      const cities = Array.from(assetCounts.keys()).sort((a, b) => {
+        if (a === 'Unassigned') return 1;
+        if (b === 'Unassigned') return -1;
+        return a.localeCompare(b);
+      });
+
+      const displayTotalLights = totalAllLights || CANONICAL_TOTAL_LIGHTS;
+
+      byId('citySelect').innerHTML = `<option value="">All 11 Cities (${displayTotalLights.toLocaleString()} lights)</option>` +
+        cities.map(c => {
+          const lCnt = lightCounts.get(c) || 0;
+          return `<option value="${esc(c)}">${esc(c.replace('-', ' '))} (${lCnt.toLocaleString()} lights)</option>`;
+        }).join('');
+
+      if (prevCity && cities.includes(prevCity)) {
+        byId('citySelect').value = prevCity;
+      }
+
+      const activeCity = byId('citySelect').value || '';
+      const chips = cities.filter(c => c !== 'Unassigned');
+      byId('cityChips').innerHTML = `<button class="city-chip${activeCity === '' ? ' active' : ''}" type="button" data-city=""><span>All Cities</span> <span class="city-chip-cnt">(${displayTotalLights.toLocaleString()})</span></button>` +
+        chips.map(c => {
+          const lCnt = lightCounts.get(c) || 0;
+          return `<button class="city-chip${activeCity === c ? ' active' : ''}" type="button" data-city="${esc(c)}"><span>${esc(c.replace('-', ' '))}</span> <span class="city-chip-cnt">(${lCnt.toLocaleString()})</span></button>`;
+        }).join('');
+    }
+
+    function applyFilters(zoomToFit) {
+      const city = byId('citySelect').value;
+      const query = byId('searchInput').value.toLowerCase().trim();
+
+      byId('cityChips').querySelectorAll('[data-city]').forEach(chip => {
+        const isSelected = chip.dataset.city === city;
+        chip.classList.toggle('active', isSelected);
+        if (isSelected) {
+          chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+      });
+      byId('activeCityCountLabel').textContent = city || 'All 11 Cities';
+
+      // Update active visual state on legend buttons
+      document.querySelectorAll('.legend-item[data-legend-key]').forEach(btn => {
+        const isAct = btn.dataset.legendKey === activeLegendFilter;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-pressed', String(isAct));
+      });
+
+      // Update active visual state on top stats & sidebar stats
+      const topLightsEl = byId('topStatLights');
+      if (topLightsEl) topLightsEl.closest('.top-stat').classList.toggle('active', activeLegendFilter === 'light');
+      const topPanelsEl = byId('topStatPanels');
+      if (topPanelsEl) topPanelsEl.closest('.top-stat').classList.toggle('active', activeLegendFilter === 'panel');
+
+      const sideLightsEl = byId('statLights');
+      if (sideLightsEl) sideLightsEl.closest('.stat').classList.toggle('active', activeLegendFilter === 'light');
+      const sidePanelsEl = byId('statPanels');
+      if (sidePanelsEl) sidePanelsEl.closest('.stat').classList.toggle('active', activeLegendFilter === 'panel');
+
+      filteredList = allRecords.filter(r => {
+        if (city && r.city !== city) return false;
+        if (query && !r.searchStr.includes(query)) return false;
+
+        // Interactive Icon / Legend Highlighting
+        if (activeLegendFilter) {
+          if (activeLegendFilter === 'all-lights') {
+            if (r.kind === 'panel' || r.kind === 'pole') return false;
+          } else if (activeLegendFilter === 'light') {
+            if (r.kind !== 'light') return false;
+          } else if (activeLegendFilter === 'panel') {
+            if (r.kind !== 'panel') return false;
+          } else if (activeLegendFilter === 'single-decorative') {
+            if (r.kind !== 'single-decorative') return false;
+          } else if (activeLegendFilter === 'double-decorative') {
+            if (r.kind !== 'double-decorative') return false;
+          } else if (activeLegendFilter === 'pole') {
+            if (r.kind !== 'pole') return false;
+          }
+        }
+        return true;
+      });
+
+      updateStatsAndRoads(filteredList);
+
+      if (zoomToFit && map) {
+        map.invalidateSize({ animate: false });
+        if (filteredList.length > 0 && (city || query || activeLegendFilter)) {
+          // Compute true geographic bounds of the filtered assets
+          let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+          for (let i = 0; i < filteredList.length; i++) {
+            const p = filteredList[i];
+            if (p.lat < minLat) minLat = p.lat;
+            if (p.lat > maxLat) maxLat = p.lat;
+            if (p.lng < minLng) minLng = p.lng;
+            if (p.lng > maxLng) maxLng = p.lng;
+          }
+
+          if (filteredList.length === 1 || (Math.abs(maxLat - minLat) < 0.0004 && Math.abs(maxLng - minLng) < 0.0004)) {
+            const cLat = (minLat + maxLat) / 2;
+            const cLng = (minLng + maxLng) / 2;
+            map.setView([cLat, cLng], 16, { animate: false });
+          } else {
+            map.fitBounds([[minLat, minLng], [maxLat, maxLng]], { padding: [50, 50], maxZoom: 16, animate: false });
+          }
+
+          if (city) {
+            const cityLights = filteredList.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
+            const cLat = (minLat + maxLat) / 2;
+            const cLng = (minLng + maxLng) / 2;
+            showToast(`📍 Showing ${city.replace('-', ' ')} (${cLat.toFixed(4)}, ${cLng.toFixed(4)}) · ${cityLights.toLocaleString()} lights`);
+          }
+        } else if (city && cityLocations[city]) {
+          const loc = cityLocations[city];
+          map.setView([loc.lat, loc.lng], loc.zoom || 14, { animate: false });
+          showToast(`📍 Showing ${city.replace('-', ' ')} (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)})`);
+        } else if (!city) {
+          map.setView(ASSAM_CENTER, 7, { animate: false });
+        }
+      }
+
+      renderViewportSmart();
+      setTimeout(() => {
+        if (map) map.invalidateSize({ animate: false });
+        renderViewportSmart();
+      }, 90);
+    }
+
+    function renderViewportSmart() {
+      if (!bulkCanvasLayer) return;
+      bulkCanvasLayer.redraw();
+      circuitLayer.clearLayers();
+      if (activePanelKey) {
+        const activeCircuitRecords = [];
+        for (let i = 0; i < allRecords.length; i++) {
+          if (allRecords[i].panelKey === activePanelKey) {
+            activeCircuitRecords.push(allRecords[i]);
+          }
+        }
+        if (activeCircuitRecords.length > 1) {
+          drawByeLaneCircuit(activeCircuitRecords);
+        }
+      }
+    }
+
+    // Kept as compatibility entry point
+    function renderClusteredMode() { renderViewportSmart(); }
+
+    function createBulkCanvasLayer() {
+      return new (L.Layer.extend({
+        onAdd(mapInstance) {
+          this._map = mapInstance;
+          this._canvas = L.DomUtil.create('canvas', 'asset-canvas-layer');
+          this._canvas.setAttribute('aria-label', 'Map of street-light assets. Click a point for details.');
+          this._canvas.tabIndex = 0;
+          this._canvas.style.position = 'absolute';
+          this._canvas.style.pointerEvents = 'auto';
+          this._canvas.style.zIndex = '450';
+          this._ctx = this._canvas.getContext('2d', { alpha: true });
+          mapInstance.getPanes().overlayPane.appendChild(this._canvas);
+          mapInstance.on('moveend zoomend resize', this._reset, this);
+          this._clickHandler = event => this._handleClick(event);
+          this._dblClickHandler = event => this._handleDblClick(event);
+          this._moveHandler = event => this._handleMove(event);
+          this._canvas.addEventListener('click', this._clickHandler);
+          this._canvas.addEventListener('dblclick', this._dblClickHandler);
+          this._canvas.addEventListener('mousemove', this._moveHandler);
+          this._canvas.addEventListener('mouseleave', () => { this._canvas.style.cursor = ''; });
+          this._reset();
+        },
+        onRemove(mapInstance) {
+          mapInstance.off('moveend zoomend resize', this._reset, this);
+          if (this._canvas) {
+            this._canvas.removeEventListener('click', this._clickHandler);
+            this._canvas.removeEventListener('dblclick', this._dblClickHandler);
+            this._canvas.removeEventListener('mousemove', this._moveHandler);
+            this._canvas.remove();
+          }
+          this._canvas = null;
+          this._map = null;
+        },
+        redraw() {
+          if (!this._map) return;
+          if (this._frame) cancelAnimationFrame(this._frame);
+          this._frame = requestAnimationFrame(() => { this._frame = 0; this._reset(); });
+        },
+        _reset() {
+          if (!this._map || !this._canvas) return;
+          const size = this._map.getSize();
+          const ratio = Math.min(Math.max(1, window.devicePixelRatio || 1), 2.5);
+          this._canvas.style.width = `${size.x}px`;
+          this._canvas.style.height = `${size.y}px`;
+          this._canvas.width = Math.max(1, Math.round(size.x * ratio));
+          this._canvas.height = Math.max(1, Math.round(size.y * ratio));
+          L.DomUtil.setPosition(this._canvas, this._map.containerPointToLayerPoint([0, 0]));
+          this._ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+          this._drawPoints(size);
+        },
+        _drawPoints(size) {
+          const ctx = this._ctx;
+          ctx.clearRect(0, 0, size.x, size.y);
+          this._hitGrid = new Map();
+          if (!filteredList.length && !activePanelKey) return;
+          SPRITES.init();
+
+          const map = this._map;
+          const bounds = map.getBounds().pad(0.06);
+          const minLat = bounds.getSouth(), maxLat = bounds.getNorth();
+          const minLng = bounds.getWest(), maxLng = bounds.getEast();
+          const zoom = map.getZoom();
+          const gridSize = 28;
+          const hitGrid = this._hitGrid;
+
+          let sizeKey = 'Medium';
+          let pinW = 16, pinH = 21;
+          let panelSprite = SPRITES.panelMedium;
+          let panelSize = 16;
+          if (zoom < 11) {
+            sizeKey = 'Small';
+            panelSprite = SPRITES.panelSmall;
+            pinW = 13; pinH = 17;
+            panelSize = 13;
+          } else if (zoom >= 13) {
+            sizeKey = 'Large';
+            panelSprite = SPRITES.panelLarge;
+            pinW = 22; pinH = 28;
+            panelSize = 20;
+          }
+          const anchorX = Math.round(pinW / 2);
+          const anchorY = Math.round(pinH * (28 / 30));
+          const pRadius = Math.round(panelSize / 2);
+
+          const visibleLights = [];
+          const visiblePanels = [];
+
+          const recordsToDraw = activePanelKey
+            ? allRecords.filter(r => r.panelKey === activePanelKey)
+            : filteredList;
+
+          for (let i = 0; i < recordsToDraw.length; i++) {
+            const r = recordsToDraw[i];
+            if (r.lat < minLat || r.lat > maxLat || r.lng < minLng || r.lng > maxLng) continue;
+
+            const pt = map.latLngToContainerPoint([r.lat, r.lng]);
+            if (pt.x < -30 || pt.y < -30 || pt.x > size.x + 30 || pt.y > size.y + 30) continue;
+
+            const active = !!activePanelKey && r.panelKey === activePanelKey;
+            const isPanel = r.kind === 'panel';
+
+            if (isPanel) {
+              if (showPanelMarkers || activeLegendFilter === 'panel' || active) {
+                visiblePanels.push({ pt, active, r });
+                const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
+                let bucket = hitGrid.get(key);
+                if (!bucket) hitGrid.set(key, bucket = []);
+                bucket.push({ x: pt.x, y: pt.y, r: pRadius + 4, record: r, isPanel: true });
+              }
+            } else {
+              visibleLights.push({ pt, active, r });
+              const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
+              let bucket = hitGrid.get(key);
+              if (!bucket) hitGrid.set(key, bucket = []);
+              bucket.push({ x: pt.x, y: pt.y - anchorY / 2, r: 11, record: r, isPanel: false });
+            }
+          }
+
+          // 1. Draw all survey lights FIRST
+          for (let i = 0; i < visibleLights.length; i++) {
+            const { pt, active, r } = visibleLights[i];
+            ctx.globalAlpha = 1.0;
+
+            let type = 'Working';
+            if (r.kind === 'single-decorative') type = 'SingleDec';
+            else if (r.kind === 'double-decorative') type = 'DoubleDec';
+            else if (r.kind === 'pole') type = 'Pole';
+
+            const lightSprite = SPRITES[`pin${type}${sizeKey}`] || SPRITES[`pinWorking${sizeKey}`];
+            ctx.drawImage(lightSprite, Math.round(pt.x - anchorX), Math.round(pt.y - anchorY), pinW, pinH);
+
+            if (active) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y - anchorY / 2, anchorX + 4, 0, Math.PI * 2);
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+            }
+          }
+
+          // 2. Draw CCMS Control Panels ON TOP as circular badges
+          for (let i = 0; i < visiblePanels.length; i++) {
+            const { pt, active } = visiblePanels[i];
+            ctx.globalAlpha = 1.0;
+
+            ctx.drawImage(panelSprite, Math.round(pt.x - pRadius), Math.round(pt.y - pRadius), panelSize, panelSize);
+
+            if (active) {
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, pRadius + 4, 0, Math.PI * 2);
+              ctx.strokeStyle = '#22c55e';
+              ctx.lineWidth = 3.0;
+              ctx.stroke();
+            }
+          }
+
+          ctx.globalAlpha = 1.0;
+        },
+        _findPoint(x, y) {
+          if (!this._hitGrid) return null;
+          const cell = 28;
+          const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+          let best = null, bestD = Infinity;
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              const bucket = this._hitGrid.get(`${gx + dx}:${gy + dy}`) || [];
+              for (let i = 0; i < bucket.length; i++) {
+                const p = bucket[i];
+                const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+                const effectiveD = p.isPanel ? d * 0.7 : d;
+                if (d <= p.r * p.r && effectiveD <= bestD) {
+                  best = p.record;
+                  bestD = effectiveD;
+                }
+              }
+            }
+          }
+          return best;
+        },
+        _handleMove(event) {
+          if (this._moveThrottle) return;
+          this._moveThrottle = requestAnimationFrame(() => {
+            this._moveThrottle = 0;
+            const rect = this._canvas.getBoundingClientRect();
+            const hit = this._findPoint(event.clientX - rect.left, event.clientY - rect.top);
+            this._canvas.style.cursor = hit ? 'pointer' : '';
+          });
+        },
+        _handleClick(event) {
+          const rect = this._canvas.getBoundingClientRect();
+          const record = this._findPoint(event.clientX - rect.left, event.clientY - rect.top);
+          if (!record) return;
+          L.DomEvent.stopPropagation(event);
+          if (record.kind === 'panel' && record.panelKey) {
+            activatePanelCircuit(record.panelKey, false);
+          } else {
+            L.popup({ maxWidth: 320, offset: [0, -10] })
+              .setLatLng([record.lat, record.lng])
+              .setContent(buildPopupHtml(record))
+              .openOn(this._map);
+          }
+        },
+        _handleDblClick(event) {
+          const rect = this._canvas.getBoundingClientRect();
+          const record = this._findPoint(event.clientX - rect.left, event.clientY - rect.top);
+          if (!record) return;
+          L.DomEvent.stopPropagation(event);
+          if (record.kind === 'panel') {
+            L.popup({ maxWidth: 320, offset: [0, -14] })
+              .setLatLng([record.lat, record.lng])
+              .setContent(buildPopupHtml(record))
+              .openOn(this._map);
+          }
+        }
+      }))();
+    }
+
+    // =========================================================================
+    // 11. INTERACTIVE PANEL CIRCUITS & BYE-LANE ROUTING
+    // =========================================================================
+    function activatePanelCircuit(panelKey, openPopupOnPanel = false) {
+      activePanelKey = panelKey;
+      if (activeLegendFilter) {
+        activeLegendFilter = '';
+        document.querySelectorAll('.legend-item[data-legend-key]').forEach(btn => {
+          btn.classList.remove('active');
+          btn.setAttribute('aria-pressed', 'false');
+        });
+      }
+      let circuitItems = allRecords.filter(r => r.panelKey === panelKey);
+
+      if (circuitItems.length > 0) {
+        const bounds = L.latLngBounds(circuitItems.map(r => [r.lat, r.lng]));
+        map.fitBounds(bounds.pad(0.18), { maxZoom: 19, animate: true });
+      }
+
+      renderViewportSmart();
+
+      const panelRec = circuitItems.find(r => r.kind === 'panel') || circuitItems[0];
+      const lightCount = circuitItems.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
+      const lanes = new Set(circuitItems.map(r => r.lane).filter(Boolean));
+
+      byId('circuitBanner').classList.add('active');
+      byId('circuitBannerTitle').textContent = panelRec ? panelRec.panel : 'Selected Panel';
+      byId('circuitBannerSub').textContent = `${lightCount} connected light(s) across ${lanes.size} bye-lane(s)`;
+      showToast(`⚡ ${panelRec ? panelRec.panel : 'Panel'}: ${lightCount} lights connected along ${lanes.size} bye-lane(s)`);
+
+      if (openPopupOnPanel && panelRec) {
+        setTimeout(() => {
+          L.popup({ offset: [0, -14] })
+            .setLatLng([panelRec.lat, panelRec.lng])
+            .setContent(buildPopupHtml(panelRec))
+            .openOn(map);
+        }, 160);
+      }
+    }
+
+    function clearActiveCircuit(shouldRefresh = true) {
+      activePanelKey = '';
+      byId('circuitBanner').classList.remove('active');
+      byId('mapToast').classList.add('hidden');
+      if (circuitLayer) circuitLayer.clearLayers();
+      map.closePopup();
+      if (shouldRefresh) {
+        renderViewportSmart();
+      }
+    }
+
+    function drawByeLaneCircuit(group) {
+      circuitLayer.clearLayers();
+      if (group.length < 2) return;
+      const panelRec = group.find(r => r.kind === 'panel') || group[0];
+      const panelPoint = [panelRec.lat, panelRec.lng];
+
+      // Deduplicate coordinates for geometric line routing
+      const uniquePoints = [panelPoint];
+      const coordKey = pt => `${pt[0].toFixed(6)},${pt[1].toFixed(6)}`;
+      const seenCoords = new Set([coordKey(panelPoint)]);
+
+      for (let i = 0; i < group.length; i++) {
+        const pt = [group[i].lat, group[i].lng];
+        const key = coordKey(pt);
+        if (!seenCoords.has(key)) {
+          seenCoords.add(key);
+          uniquePoints.push(pt);
+        }
+      }
+
+      if (uniquePoints.length < 2) return;
+
+      const distanceSquared = (a, b) => {
+        const meanLat = (a[0] + b[0]) * 0.5 * Math.PI / 180;
+        return (a[0] - b[0]) ** 2 + ((a[1] - b[1]) * Math.cos(meanLat)) ** 2;
+      };
+
+      const drawRoute = path => {
+        if (path.length < 2) return;
+        // 1. Clean road casing line (no duplicate overlapping lines)
+        L.polyline(path, {
+          color: '#15803d', weight: 4.8, opacity: 0.85,
+          lineJoin: 'round', lineCap: 'round', interactive: false, renderer: circuitRenderer
+        }).addTo(circuitLayer);
+        // 2. Single electric flow line animated OUTWARD from panel to all connected lights
+        L.polyline(path, {
+          color: '#fde047', weight: 2.6, opacity: 1,
+          dashArray: '10, 8', className: 'circuit-flow-line',
+          lineJoin: 'round', lineCap: 'round', interactive: false, renderer: circuitRenderer
+        }).addTo(circuitLayer);
+      };
+
+      // Build Minimum Spanning Tree (MST) across connected points to ensure
+      // exactly ONE clean, direct single line connecting adjacent lights along
+      // roads without overlapping parallel or looping lines.
+      const n = uniquePoints.length;
+      const inTree = new Array(n).fill(false);
+      inTree[0] = true;
+      const adj = Array.from({ length: n }, () => []);
+
+      for (let step = 0; step < n - 1; step++) {
+        let minD = Infinity, bestU = -1, bestV = -1;
+        for (let u = 0; u < n; u++) {
+          if (!inTree[u]) continue;
+          for (let v = 0; v < n; v++) {
+            if (inTree[v]) continue;
+            const d = distanceSquared(uniquePoints[u], uniquePoints[v]);
+            if (d < minD) {
+              minD = d;
+              bestU = u;
+              bestV = v;
+            }
+          }
+        }
+        if (bestV === -1) break;
+        inTree[bestV] = true;
+        adj[bestU].push(bestV);
+        adj[bestV].push(bestU);
+      }
+
+      // Compute tree depth (distance in hops from CCMS Panel at root 0)
+      // to ensure animation strictly flows OUTWARD from panel to all connected lights
+      const depth = new Array(n).fill(-1);
+      depth[0] = 0;
+      const q = [0];
+      while (q.length > 0) {
+        const u = q.shift();
+        for (let j = 0; j < adj[u].length; j++) {
+          const v = adj[u][j];
+          if (depth[v] === -1) {
+            depth[v] = depth[u] + 1;
+            q.push(v);
+          }
+        }
+      }
+
+      // Decompose tree into non-overlapping continuous line chains
+      const visitedEdges = new Set();
+      const edgeKey = (u, v) => (u < v ? `${u}:${v}` : `${v}:${u}`);
+      // The CCMS Panel (Node 0) is the power origin and MUST always be treated as a junction/root
+      // so all 2, 3, or more feeder lines connected to the panel originate directly at the panel
+      const isJunction = idx => idx === 0 || adj[idx].length !== 2;
+      const junctions = [0];
+      for (let i = 1; i < n; i++) {
+        if (isJunction(i)) junctions.push(i);
+      }
+
+      const chains = [];
+      for (const start of junctions) {
+        for (const nbr of adj[start]) {
+          const key = edgeKey(start, nbr);
+          if (visitedEdges.has(key)) continue;
+          visitedEdges.add(key);
+
+          const chain = [uniquePoints[start], uniquePoints[nbr]];
+          let prev = start, curr = nbr;
+
+          while (!isJunction(curr)) {
+            const nextNode = adj[curr][0] === prev ? adj[curr][1] : adj[curr][0];
+            const nextKey = edgeKey(curr, nextNode);
+            if (visitedEdges.has(nextKey)) break;
+            visitedEdges.add(nextKey);
+            chain.push(uniquePoints[nextNode]);
+            prev = curr;
+            curr = nextNode;
+          }
+
+          // Orient chain strictly from Panel (closer to root) OUTWARD to Lights (farther from root)
+          if (depth[start] > depth[curr]) {
+            chain.reverse();
+          }
+          chains.push(chain);
+        }
+      }
+
+      for (let i = 0; i < chains.length; i++) {
+        drawRoute(chains[i]);
+      }
+    }
+
+    // =========================================================================
+    // 12. STATS & ROAD LIST RENDERING
+    // =========================================================================
+    // 12. STATS, ROAD LIST & CLEAN POPUP RENDERING
+    // =========================================================================
+    function updateStatsAndRoads(rows) {
+      let lights = 0, panels = 0;
+      const roadCounts = new Map();
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (r.kind === 'panel') panels++;
+        else if (r.kind !== 'pole') {
+          lights++;
+          roadCounts.set(r.lane, (roadCounts.get(r.lane) || 0) + 1);
+        }
+      }
+
+      if (byId('statAssets')) byId('statAssets').textContent = rows.length.toLocaleString();
+      if (byId('statLights')) byId('statLights').textContent = lights.toLocaleString();
+      if (byId('statPanels')) byId('statPanels').textContent = panels.toLocaleString();
+
+      if (byId('topStatLights')) byId('topStatLights').textContent = lights.toLocaleString();
+      if (byId('topStatPanels')) byId('topStatPanels').textContent = panels.toLocaleString();
+
+      allRoadEntries = Array.from(roadCounts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+      byId('roadCountLabel').textContent = `${roadCounts.size.toLocaleString()} lanes`;
+      const currentRoadQ = byId('roadSearchInput')?.value || '';
+      renderRoadList(currentRoadQ);
+    }
+
+    function renderRoadList(filterQuery = '') {
+      const q = filterQuery.toLowerCase().trim();
+      const filtered = q
+        ? allRoadEntries.filter(([name]) => name.toLowerCase().includes(q))
+        : allRoadEntries;
+
+      const topRoads = filtered.slice(0, 25);
+
+      byId('roadList').innerHTML = topRoads.length
+        ? topRoads.map(([name, cnt]) =>
+            `<button class="road-button" type="button" data-road="${esc(name)}">
+              <span class="road-name">${esc(name)}</span>
+              <span class="road-count">${cnt.toLocaleString()}</span>
+            </button>`
+          ).join('')
+        : '<div style="padding:10px;color:#64748b;font-size:12px;text-align:center;">No matching roads</div>';
+    }
+
+    function buildPopupHtml(r) {
+      const linkedCount = r.panelKey
+        ? allRecords.filter(x => x.kind !== 'panel' && x.panelKey === r.panelKey).length
+        : 0;
+
+      const fields = [
+        ['City', r.city],
+        ['Road / Bye-Lane', r.lane],
+        ['Panel', r.panel],
+        ['Asset Type', r.item],
+        r.pole ? ['Pole Type', r.pole] : null,
+        r.date ? ['Survey Date', `${r.date} ${r.time}`.trim()] : null,
+        r.surveyor ? ['Surveyor', r.surveyor] : null,
+        r.contractor ? ['Contractor', r.contractor] : null,
+        r.team ? ['Team', r.team] : null,
+        linkedCount ? ['Connected Lights', `${linkedCount} light(s)`] : null
+      ].filter(Boolean);
+
+      const metaHtml = fields.map(([k, v]) =>
+        `<div class="popup-key">${esc(k)}</div><div class="popup-value">${esc(v)}</div>`
+      ).join('');
+
+      const traceBtn = linkedCount > 0
+        ? `<button class="popup-btn primary" type="button" data-panel-key="${esc(r.panelKey)}">⚡ Trace panel circuit</button>`
+        : '';
+
+      return `<div class="popup">
+        <p class="popup-title">${esc(r.kind === 'panel' ? 'Panel · ' + r.panel : r.item + ' · ' + r.lane)}</p>
+        <div class="popup-meta">${metaHtml}</div>
+        ${traceBtn ? `<div class="popup-actions">${traceBtn}</div>` : ''}
+      </div>`;
+    }
+
+    function showToast(msg) {
+      const el = byId('mapToast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      if (!activePanelKey) {
+        el._t = setTimeout(() => el.classList.add('hidden'), 4000);
+      }
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
