@@ -1574,6 +1574,8 @@
     const DB_KEY = 'manual_csv_v1';
 
     let hasCachedCsv = false;
+    let currentCloudVersion = '';
+    let lastCloudCheckAt = 0;
 
     const ASSAM_CENTER = [26.4, 93.1];
     const MAX_VIEWPORT_SVG_MARKERS = 3000;
@@ -1920,6 +1922,116 @@
       }
     }
 
+    async function gzipTextBytes(str) {
+      if (typeof CompressionStream === 'undefined') return null;
+      try {
+        const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'));
+        return await new Response(stream).arrayBuffer();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function publishDatasetToCloud(payload) {
+      try {
+        let token = '';
+        try { token = sessionStorage.getItem('mca_auth_session_v1') || ''; } catch (e) {}
+        if (!token && typeof window !== 'undefined' && String(window.name || '').startsWith('MCA_AUTH:')) {
+          token = String(window.name).slice('MCA_AUTH:'.length);
+        }
+        const headers = { 'x-mca-auth': token };
+        let resp;
+        const gz = await gzipTextBytes(payload.csvText);
+        if (gz) {
+          const qs = new URLSearchParams({
+            fileName: payload.fileName,
+            savedAt: payload.savedAt,
+            count: String(payload.count || 0)
+          });
+          resp = await fetch('./api/dataset?' + qs.toString(), {
+            method: 'POST',
+            headers: Object.assign(headers, { 'Content-Type': 'application/gzip' }),
+            body: gz
+          });
+        } else {
+          resp = await fetch('./api/dataset', {
+            method: 'POST',
+            headers: Object.assign(headers, { 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload)
+          });
+        }
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          return { ok: false, configured: json.configured !== false, error: json.error || ('HTTP ' + resp.status) };
+        }
+        return json;
+      } catch (e) {
+        return { ok: false, configured: false, error: e && e.message ? e.message : 'Network error' };
+      }
+    }
+
+    async function syncFromSharedCloud(options = {}) {
+      lastCloudCheckAt = Date.now();
+      try {
+        const metaResp = await fetch('./api/dataset?meta=1', { cache: 'no-store' });
+        if (!metaResp.ok) return { usedCloud: false };
+        const meta = await metaResp.json();
+        if (!meta || !meta.configured || !meta.hasCloudData || !meta.version) {
+          return { usedCloud: false, configured: !!(meta && meta.configured) };
+        }
+        if (currentCloudVersion && meta.version === currentCloudVersion && allRecords.length > 0) {
+          return { usedCloud: true, upToDate: true };
+        }
+
+        const dataResp = await fetch('./api/dataset', { cache: 'no-store' });
+        if (!dataResp.ok) return { usedCloud: false };
+        const cloudData = await dataResp.json();
+        if (!cloudData || !cloudData.csvText) return { usedCloud: false };
+
+        return await new Promise(resolve => {
+          Papa.parse(cloudData.csvText, {
+            header: true,
+            skipEmptyLines: true,
+            complete: async results => {
+              const parsed = normalizeCsvRows(results.data || []);
+              if (parsed.length === 0) {
+                resolve({ usedCloud: false });
+                return;
+              }
+              allRecords = parsed;
+              hasCachedCsv = true;
+              currentCloudVersion = cloudData.version;
+              const labelName = cloudData.fileName || 'Live Shared Survey CSV';
+              const savedTime = cloudData.savedAt || 'live';
+
+              await saveDatasetToCache({
+                fileName: labelName,
+                savedAt: savedTime,
+                cloudVersion: currentCloudVersion,
+                isCloudSynced: true,
+                records: allRecords
+              });
+
+              byId('uploadOverlay').classList.add('hidden');
+              updateHeaderInfo('☁️ Live · ' + labelName, allRecords.length, savedTime);
+              activeLegendFilter = '';
+              clearActiveCircuit(false);
+              buildSearchCatalog();
+              buildCityControls();
+              applyFilters(true);
+              if (!options.silentIfSame || !options.hadLocalCache) {
+                showToast(`☁️ Live synced ${allRecords.length.toLocaleString()} assets (${labelName})`);
+              }
+              resolve({ usedCloud: true, updated: true });
+            },
+            error: () => resolve({ usedCloud: false })
+          });
+        });
+      } catch (e) {
+        return { usedCloud: false };
+      }
+    }
+
     async function initApp() {
       const tStart = performance.now();
       initMap();
@@ -1931,18 +2043,27 @@
       SPRITES.init();
 
       const cached = await loadDatasetFromCache();
-      if (cached && Array.isArray(cached.records) && cached.records.length > 0 && (!cached.isDefault || cached.version === 2)) {
+      const hasValidCache = !!(cached && Array.isArray(cached.records) && cached.records.length > 0 && (!cached.isDefault || cached.version === 2));
+
+      if (hasValidCache) {
         hasCachedCsv = true;
+        currentCloudVersion = cached.cloudVersion || '';
         allRecords = cached.records;
-        updateHeaderInfo(cached.fileName || 'Saved Survey CSV', allRecords.length, cached.savedAt || 'local');
+        updateHeaderInfo((cached.isCloudSynced ? '☁️ Live · ' : '') + (cached.fileName || 'Saved Survey CSV'), allRecords.length, cached.savedAt || 'local');
         buildSearchCatalog();
         buildCityControls();
         applyFilters(true);
         byId('uploadOverlay').classList.add('hidden');
         const elapsedMs = Math.max(1, Math.round(performance.now() - tStart));
-        showToast(`⚡ Loaded ${allRecords.length.toLocaleString()} saved assets in ${elapsedMs}ms`);
+        showToast(`⚡ Loaded ${allRecords.length.toLocaleString()} assets in ${elapsedMs}ms`);
+
+        // Always check live shared cloud dataset in background so updates appear automatically
+        syncFromSharedCloud({ silentIfSame: true, hadLocalCache: true });
       } else {
-        await loadDefaultBundledCsv(false);
+        const cloudSync = await syncFromSharedCloud({ silentIfSame: false, hadLocalCache: false });
+        if (!cloudSync || !cloudSync.usedCloud) {
+          await loadDefaultBundledCsv(false);
+        }
       }
     }
     // =========================================================================
@@ -3927,6 +4048,7 @@
       });
 
       byId('resetDefaultBtn').addEventListener('click', async () => {
+        currentCloudVersion = '';
         await clearDatasetFromCache();
         await loadDefaultBundledCsv(true);
       });
@@ -3962,7 +4084,14 @@
         if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
         clearActiveCircuit(false);
         applyFilters(true);
-        showToast('↻ View reset to full loaded dataset');
+        syncFromSharedCloud({ silentIfSame: true });
+        showToast('↻ View reset');
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - lastCloudCheckAt > 20000) {
+          syncFromSharedCloud({ silentIfSame: true });
+        }
       });
 
       if (byId('showPanelMarkers')) {
@@ -4259,10 +4388,19 @@
           hasCachedCsv = true;
           const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+          // Strip removed columns before publishing to shared cloud storage
+          const keepCols = ((results.meta && results.meta.fields) || []).filter(
+            f => !/^(?:light status|photo location in drive|photo link)$/i.test(String(f).trim())
+          );
+          const cleanCsvText = keepCols.length > 0
+            ? Papa.unparse(results.data || [], { columns: keepCols })
+            : '';
+
           await saveDatasetToCache({
             fileName: file.name,
             savedAt: nowStr,
-            records: allRecords
+            records: allRecords,
+            cloudVersion: currentCloudVersion
           });
 
           byId('uploadOverlay').classList.add('hidden');
@@ -4275,7 +4413,30 @@
           buildSearchCatalog();
           buildCityControls();
           applyFilters(true);
-          showToast(`✅ Loaded & saved ${allRecords.length.toLocaleString()} assets from ${file.name}`);
+          showToast(`⏳ Saved locally (${allRecords.length.toLocaleString()} assets) — syncing live for all users…`);
+
+          const cloudRes = await publishDatasetToCloud({
+            fileName: file.name,
+            savedAt: nowStr,
+            count: allRecords.length,
+            csvText: cleanCsvText
+          });
+          if (cloudRes && cloudRes.ok) {
+            currentCloudVersion = cloudRes.version || '';
+            await saveDatasetToCache({
+              fileName: file.name,
+              savedAt: nowStr,
+              records: allRecords,
+              cloudVersion: currentCloudVersion,
+              isCloudSynced: true
+            });
+            updateHeaderInfo('☁️ Live · ' + file.name, allRecords.length, nowStr);
+            showToast(`☁️ Live updated for ALL users: ${allRecords.length.toLocaleString()} assets (${file.name})`);
+          } else if (cloudRes && cloudRes.configured === false) {
+            showToast(`✅ Loaded ${allRecords.length.toLocaleString()} assets in this browser (Cloud sync pending storage link)`);
+          } else {
+            showToast(`⚠️ Loaded locally; live cloud sync failed (${(cloudRes && cloudRes.error) || 'error'})`);
+          }
         },
         error: err => {
           showManualUploadPrompt(`Could not parse "${file.name}": ${err && err.message ? err.message : 'Parse error'}`);
