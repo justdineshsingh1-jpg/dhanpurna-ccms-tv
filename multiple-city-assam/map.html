@@ -816,8 +816,9 @@
       display: flex;
       flex-direction: column;
       gap: 2px;
-      max-height: 220px;
+      max-height: 280px;
       overflow-y: auto;
+      padding-right: 2px;
       scrollbar-width: thin;
     }
     .road-button {
@@ -836,8 +837,26 @@
       transition: background .12s;
     }
     .road-button:hover { background: #f1f5f9; }
+    .road-button.active { background: #e0f2fe; color: #0369a1; }
+    .road-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .road-index { color: #94a3b8; font-size: 10.5px; font-weight: 600; min-width: 22px; flex-shrink: 0; }
     .road-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
-    .road-count { border-radius: 10px; padding: 2px 7px; background: #e2e8f0; color: #334155; font-size: 10.5px; font-weight: 750; }
+    .road-count { flex-shrink: 0; border-radius: 10px; padding: 2px 7px; background: #e2e8f0; color: #334155; font-size: 10.5px; font-weight: 750; }
+    .road-button.active .road-count { background: #0284c7; color: #ffffff; }
+    .road-total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      margin-top: 4px;
+      border-top: 1px dashed #cbd5e1;
+      background: #f8fafc;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #334155;
+    }
 
     /* Map Viewport */
     .map-wrap {
@@ -1613,6 +1632,7 @@
     let searchTimer = null;
     let moveRenderTimer = null;
     let allRoadEntries = [];
+    let selectedRoadFilter = null;
     let showPanelMarkers = true;
 
     const byId = id => document.getElementById(id);
@@ -2444,11 +2464,13 @@
       byId('clearSearch').style.display = 'block';
 
       if (type === 'ask') {
+        selectedRoadFilter = null;
         clearTimeout(searchTimer);
         const result = processVoiceQueryCandidate(val);
         if (result) executeVoiceResult(result);
         return;
       } else if (type === 'city') {
+        selectedRoadFilter = null;
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
         byId('citySelect').value = val;
@@ -2456,6 +2478,7 @@
         applyFilters(true);
         showToast(`📍 Zoomed to ${val}`);
       } else if (type === 'panel') {
+        selectedRoadFilter = null;
         if (city && byId('citySelect').value && byId('citySelect').value !== city) {
           byId('citySelect').value = city;
         }
@@ -2467,6 +2490,7 @@
         if (city && byId('citySelect').value && byId('citySelect').value !== city) {
           byId('citySelect').value = city;
         }
+        selectedRoadFilter = { lane: val, city: city || '' };
         clearActiveCircuit(false);
         applyFilters(true);
         showToast(`🛣️ Located ${val}`);
@@ -3949,6 +3973,7 @@
       if (result.type === 'analytics') {
         activeLegendFilter = '';
         if (result.action === 'filter_city_panels') {
+          selectedRoadFilter = null;
           byId('citySelect').value = result.city;
           byId('searchInput').value = '';
           byId('clearSearch').style.display = 'none';
@@ -3958,6 +3983,7 @@
           clearActiveCircuit(false);
           applyFilters(true);
         } else if (result.action === 'filter_city_poles') {
+          selectedRoadFilter = null;
           byId('citySelect').value = result.city;
           byId('searchInput').value = '';
           byId('clearSearch').style.display = 'none';
@@ -3965,18 +3991,21 @@
           clearActiveCircuit(false);
           applyFilters(true);
         } else if (result.action === 'filter_city_all') {
+          selectedRoadFilter = null;
           byId('citySelect').value = result.city;
           byId('searchInput').value = '';
           byId('clearSearch').style.display = 'none';
           clearActiveCircuit(false);
           applyFilters(true);
         } else if (result.action === 'show_all') {
+          selectedRoadFilter = null;
           byId('citySelect').value = '';
           byId('searchInput').value = '';
           byId('clearSearch').style.display = 'none';
           clearActiveCircuit(false);
           applyFilters(true);
         } else if (result.action === 'activate_panel' && result.panel) {
+          selectedRoadFilter = null;
           if (result.panel.city && byId('citySelect').value && byId('citySelect').value !== result.panel.city) {
             byId('citySelect').value = result.panel.city;
           }
@@ -3985,12 +4014,14 @@
           activatePanelCircuit(result.panel.key, true);
         } else if (result.action === 'filter_road' && result.road) {
           if (result.road.city) byId('citySelect').value = result.road.city;
+          selectedRoadFilter = { lane: result.road.label, city: result.road.city || '' };
           byId('searchInput').value = result.road.label;
           byId('clearSearch').style.display = 'flex';
           clearActiveCircuit(false);
           applyFilters(true);
         }
       } else if (result.type === 'city') {
+        selectedRoadFilter = null;
         activeLegendFilter = '';
         if (byId('roadSearchInput')) byId('roadSearchInput').value = '';
         if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
@@ -4000,6 +4031,7 @@
         clearActiveCircuit(false);
         applyFilters(true);
       } else if (result.type === 'panel') {
+        selectedRoadFilter = null;
         if (result.panel.city && byId('citySelect').value && byId('citySelect').value !== result.panel.city) {
           byId('citySelect').value = result.panel.city;
         }
@@ -4007,6 +4039,7 @@
         byId('clearSearch').style.display = 'flex';
         activatePanelCircuit(result.panel.key, true);
       } else if (result.type === 'ward') {
+        selectedRoadFilter = null;
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
         clearActiveCircuit(false);
@@ -4015,11 +4048,13 @@
         if (result.road.city && byId('citySelect').value && byId('citySelect').value !== result.road.city) {
           byId('citySelect').value = result.road.city;
         }
+        selectedRoadFilter = { lane: result.road.label, city: result.road.city || '' };
         byId('searchInput').value = result.road.label;
         byId('clearSearch').style.display = 'flex';
         clearActiveCircuit(false);
         applyFilters(true);
       } else {
+        selectedRoadFilter = null;
         byId('searchInput').value = result.query;
         byId('clearSearch').style.display = 'flex';
         applyFilters(true);
@@ -4080,6 +4115,7 @@
       });
 
       byId('resetBtn').addEventListener('click', () => {
+        selectedRoadFilter = null;
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
         byId('citySelect').value = '';
@@ -4226,12 +4262,14 @@
       });
 
       byId('clearCircuitBtn').addEventListener('click', () => {
+        selectedRoadFilter = null;
         byId('searchInput').value = '';
         byId('clearSearch').style.display = 'none';
         clearActiveCircuit(true);
       });
 
       byId('citySelect').addEventListener('change', () => {
+        selectedRoadFilter = null;
         activeLegendFilter = '';
         if (byId('roadSearchInput')) byId('roadSearchInput').value = '';
         if (byId('clearRoadSearch')) byId('clearRoadSearch').style.display = 'none';
@@ -4245,6 +4283,7 @@
       const searchInput = byId('searchInput');
       let searchDebounce;
       searchInput.addEventListener('input', () => {
+        selectedRoadFilter = null;
         const val = searchInput.value;
         byId('clearSearch').style.display = val.trim() ? 'flex' : 'none';
         renderSearchDropdown(val);
@@ -4281,6 +4320,7 @@
       });
 
       byId('clearSearch').addEventListener('click', () => {
+        selectedRoadFilter = null;
         searchInput.value = '';
         byId('clearSearch').style.display = 'none';
         byId('searchDropdown').classList.remove('active');
@@ -4295,6 +4335,7 @@
         if (chipDragMoved) { chipDragMoved = false; return; }
         const chip = e.target.closest('.city-chip[data-city]');
         if (!chip) return;
+        selectedRoadFilter = null;
         byId('citySelect').value = chip.dataset.city;
         activeLegendFilter = '';
         if (byId('roadSearchInput')) byId('roadSearchInput').value = '';
@@ -4348,7 +4389,23 @@
       byId('roadList').addEventListener('click', e => {
         const btn = e.target.closest('[data-road]');
         if (!btn) return;
-        searchInput.value = btn.dataset.road;
+        const clickedLane = btn.dataset.road;
+        const clickedCity = btn.dataset.city || '';
+        const isAlreadyActive = selectedRoadFilter &&
+          selectedRoadFilter.lane === clickedLane &&
+          (!selectedRoadFilter.city || !clickedCity || selectedRoadFilter.city === clickedCity);
+
+        if (isAlreadyActive) {
+          selectedRoadFilter = null;
+          searchInput.value = '';
+          byId('clearSearch').style.display = 'none';
+          clearActiveCircuit(false);
+          applyFilters(true);
+          return;
+        }
+
+        selectedRoadFilter = { lane: clickedLane, city: clickedCity };
+        searchInput.value = clickedLane;
         byId('clearSearch').style.display = 'flex';
         clearActiveCircuit(false);
         applyFilters(true);
@@ -4531,7 +4588,12 @@
 
       filteredList = allRecords.filter(r => {
         if (city && r.city !== city) return false;
-        if (query && !r.searchStr.includes(query)) return false;
+        if (selectedRoadFilter) {
+          if (r.lane !== selectedRoadFilter.lane) return false;
+          if (selectedRoadFilter.city && r.city !== selectedRoadFilter.city) return false;
+        } else if (query && !r.searchStr.includes(query)) {
+          return false;
+        }
 
         // Interactive Icon / Legend Highlighting
         if (activeLegendFilter) {
@@ -5029,7 +5091,10 @@
         if (r.kind === 'panel') panels++;
         else if (r.kind !== 'pole') {
           lights++;
-          roadCounts.set(r.lane, (roadCounts.get(r.lane) || 0) + 1);
+          const key = `${r.city}|${r.lane}`;
+          const prev = roadCounts.get(key);
+          if (prev) prev.count++;
+          else roadCounts.set(key, { key, lane: r.lane, city: r.city, count: 1 });
         }
       }
 
@@ -5040,30 +5105,65 @@
       if (byId('topStatLights')) byId('topStatLights').textContent = lights.toLocaleString();
       if (byId('topStatPanels')) byId('topStatPanels').textContent = panels.toLocaleString();
 
-      allRoadEntries = Array.from(roadCounts.entries())
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      allRoadEntries = Array.from(roadCounts.values())
+        .sort((a, b) => b.count - a.count || a.lane.localeCompare(b.lane) || a.city.localeCompare(b.city));
 
-      byId('roadCountLabel').textContent = `${roadCounts.size.toLocaleString()} lanes`;
       const currentRoadQ = byId('roadSearchInput')?.value || '';
       renderRoadList(currentRoadQ);
     }
 
     function renderRoadList(filterQuery = '') {
       const q = filterQuery.toLowerCase().trim();
+      const activeCity = byId('citySelect') ? byId('citySelect').value : '';
       const filtered = q
-        ? allRoadEntries.filter(([name]) => name.toLowerCase().includes(q))
+        ? allRoadEntries.filter(item =>
+            item.lane.toLowerCase().includes(q) ||
+            (!activeCity && item.city.toLowerCase().replace('-', ' ').includes(q))
+          )
         : allRoadEntries;
 
-      const topRoads = filtered.slice(0, 25);
+      let filteredLights = 0;
+      for (let i = 0; i < filtered.length; i++) filteredLights += filtered[i].count;
 
-      byId('roadList').innerHTML = topRoads.length
-        ? topRoads.map(([name, cnt]) =>
-            `<button class="road-button" type="button" data-road="${esc(name)}">
-              <span class="road-name">${esc(name)}</span>
-              <span class="road-count">${cnt.toLocaleString()}</span>
-            </button>`
-          ).join('')
-        : '<div style="padding:10px;color:#64748b;font-size:12px;text-align:center;">No matching roads</div>';
+      const labelEl = byId('roadCountLabel');
+      if (labelEl) {
+        if (q && filtered.length !== allRoadEntries.length) {
+          labelEl.textContent = `${filtered.length.toLocaleString()} / ${allRoadEntries.length.toLocaleString()} lanes · ${filteredLights.toLocaleString()} lights`;
+        } else {
+          labelEl.textContent = `${filtered.length.toLocaleString()} ${filtered.length === 1 ? 'lane' : 'lanes'} · ${filteredLights.toLocaleString()} lights`;
+        }
+      }
+
+      const listEl = byId('roadList');
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="padding:10px;color:#64748b;font-size:12px;text-align:center;">No matching roads</div>';
+        return;
+      }
+
+      const buttonsHtml = filtered.map((item, idx) => {
+        const isActive = !!(selectedRoadFilter &&
+          selectedRoadFilter.lane === item.lane &&
+          (!selectedRoadFilter.city || selectedRoadFilter.city === item.city));
+        const citySuffix = !activeCity && item.city && item.city !== 'Unassigned'
+          ? ` <span style="color:#64748b;font-weight:500;">(${esc(item.city.replace('-', ' '))})</span>`
+          : '';
+        return `<button class="road-button${isActive ? ' active' : ''}" type="button" data-road="${esc(item.lane)}" data-city="${esc(item.city)}" title="${esc(item.lane)} · ${item.count.toLocaleString()} lights (click to filter / toggle)">
+          <span class="road-left">
+            <span class="road-index">${idx + 1}.</span>
+            <span class="road-name">${esc(item.lane)}${citySuffix}</span>
+          </span>
+          <span class="road-count">${item.count.toLocaleString()}</span>
+        </button>`;
+      }).join('');
+
+      const totalLabel = q && filtered.length !== allRoadEntries.length
+        ? `Matching Total (${filtered.length.toLocaleString()} ${filtered.length === 1 ? 'lane' : 'lanes'})`
+        : `Total (${filtered.length.toLocaleString()} ${filtered.length === 1 ? 'lane' : 'lanes'})`;
+
+      listEl.innerHTML = buttonsHtml + `<div class="road-total-row">
+        <span>${esc(totalLabel)}</span>
+        <span class="road-count">${filteredLights.toLocaleString()}</span>
+      </div>`;
     }
 
     function buildPopupHtml(r) {
