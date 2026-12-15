@@ -5,12 +5,19 @@ const AUTH_EXPECTED_HASH = '1ed3abf8ced1fbf8f569fc513c827c4fbc9b924e9b435d588e20
 const META_PATH = 'assam-dataset/meta.json';
 const DATA_PATH = 'assam-dataset/latest.json';
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, x-mca-auth',
+  'Cache-Control': 'no-store, no-cache, must-revalidate'
+};
+
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store, no-cache, must-revalidate'
+      ...CORS_HEADERS
     }
   });
 }
@@ -20,7 +27,7 @@ function isBlobConfigured() {
 }
 
 async function readBlobJson(pathname) {
-  let accessMode = process.env.BLOB_ACCESS === 'public' ? 'public' : 'private';
+  const accessMode = process.env.BLOB_ACCESS === 'public' ? 'public' : 'private';
   try {
     const res = await get(pathname, { access: accessMode, useCache: false });
     if (res && res.statusCode === 200 && res.stream) {
@@ -28,7 +35,6 @@ async function readBlobJson(pathname) {
       return JSON.parse(text);
     }
   } catch (err) {
-    // Fallback if store access type differs (public vs private)
     const fallbackAccess = accessMode === 'private' ? 'public' : 'private';
     try {
       const res2 = await get(pathname, { access: fallbackAccess, useCache: false });
@@ -37,7 +43,6 @@ async function readBlobJson(pathname) {
         return JSON.parse(text);
       }
     } catch (err2) {
-      // Fallback to list() URL check if get() throws on missing/public store
       const msg = String((err2 && err2.message) || '');
       if (!/not found|does not exist/i.test(msg)) {
         console.error('readBlobJson fallback error:', pathname, err2);
@@ -45,16 +50,13 @@ async function readBlobJson(pathname) {
     }
   }
 
-  // Last-resort lookup by list() prefix (works for both public and private stores)
   try {
     const { blobs } = await list({ prefix: pathname, limit: 1 });
     if (blobs && blobs.length > 0 && blobs[0].url) {
       const r = await fetch(`${blobs[0].url}?t=${Date.now()}`, { cache: 'no-store' });
       if (r.ok) return await r.json();
     }
-  } catch (e) {
-    // Ignore when not created yet
-  }
+  } catch (e) {}
   return null;
 }
 
@@ -83,6 +85,10 @@ async function writeBlobJson(pathname, obj) {
     }
     throw err;
   }
+}
+
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
 
 export async function GET(request) {

@@ -1934,6 +1934,9 @@
 
     async function publishDatasetToCloud(payload) {
       try {
+        const DATASET_API_URL = (typeof location !== 'undefined' && location.hostname === 'multiple-city-assam.vercel.app')
+          ? './api/dataset'
+          : 'https://multiple-city-assam.vercel.app/api/dataset';
         let token = '';
         try { token = sessionStorage.getItem('mca_auth_session_v1') || ''; } catch (e) {}
         if (!token && typeof window !== 'undefined' && String(window.name || '').startsWith('MCA_AUTH:')) {
@@ -1948,13 +1951,13 @@
             savedAt: payload.savedAt,
             count: String(payload.count || 0)
           });
-          resp = await fetch('./api/dataset?' + qs.toString(), {
+          resp = await fetch(DATASET_API_URL + '?' + qs.toString(), {
             method: 'POST',
             headers: Object.assign(headers, { 'Content-Type': 'application/gzip' }),
             body: gz
           });
         } else {
-          resp = await fetch('./api/dataset', {
+          resp = await fetch(DATASET_API_URL, {
             method: 'POST',
             headers: Object.assign(headers, { 'Content-Type': 'application/json' }),
             body: JSON.stringify(payload)
@@ -1973,7 +1976,10 @@
     async function syncFromSharedCloud(options = {}) {
       lastCloudCheckAt = Date.now();
       try {
-        const metaResp = await fetch('./api/dataset?meta=1', { cache: 'no-store' });
+        const DATASET_API_URL = (typeof location !== 'undefined' && location.hostname === 'multiple-city-assam.vercel.app')
+          ? './api/dataset'
+          : 'https://multiple-city-assam.vercel.app/api/dataset';
+        const metaResp = await fetch(DATASET_API_URL + '?meta=1', { cache: 'no-store' });
         if (!metaResp.ok) return { usedCloud: false };
         const meta = await metaResp.json();
         if (!meta || !meta.configured || !meta.hasCloudData || !meta.version) {
@@ -1983,7 +1989,7 @@
           return { usedCloud: true, upToDate: true };
         }
 
-        const dataResp = await fetch('./api/dataset', { cache: 'no-store' });
+        const dataResp = await fetch(DATASET_API_URL, { cache: 'no-store' });
         if (!dataResp.ok) return { usedCloud: false };
         const cloudData = await dataResp.json();
         if (!cloudData || !cloudData.csvText) return { usedCloud: false };

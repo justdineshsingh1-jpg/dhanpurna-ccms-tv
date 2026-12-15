@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign In · Multiple City of Assam</title>
+  <style>
+    :root {
+      --bg-top: #0b1220;
+      --bg-bottom: #172554;
+      --card-bg: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #cbd5e1;
+      --blue: #0284c7;
+      --blue-dark: #0369a1;
+      --red: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100dvh;
+      font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.22), transparent 42%),
+        radial-gradient(circle at 82% 78%, rgba(250, 204, 21, 0.14), transparent 40%),
+        linear-gradient(145deg, var(--bg-top) 0%, #0f172a 48%, var(--bg-bottom) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-shell {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card-bg);
+      border-radius: 22px;
+      padding: 36px 32px 30px;
+      box-shadow: 0 30px 70px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.14);
+      animation: cardEnter 0.25s ease-out;
+    }
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes cardShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .login-shell.shake {
+      animation: cardShake 0.36s ease-in-out;
+    }
+    .brand-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .brand-emblem {
+      width: 62px;
+      height: 62px;
+      margin: 0 auto 14px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 26px rgba(2, 132, 199, 0.34);
+    }
+    .brand-header h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #0f172a;
+    }
+    .brand-header p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .field-label {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #475569;
+    }
+    .pw-group {
+      position: relative;
+      margin-bottom: 14px;
+    }
+    .pw-input {
+      width: 100%;
+      height: 48px;
+      padding: 0 48px 0 14px;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+      background: #f8fafc;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+    .pw-input:focus {
+      background: #ffffff;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.15);
+    }
+    .pw-toggle {
+      position: absolute;
+      right: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 40px;
+      height: 40px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pw-toggle:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .error-msg {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: var(--red);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .error-msg.visible {
+      display: block;
+    }
+    .submit-btn {
+      width: 100%;
+      height: 46px;
+      border: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+      color: #ffffff;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 10px 22px rgba(2, 132, 199, 0.28);
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .submit-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 28px rgba(2, 132, 199, 0.36);
+    }
+    .submit-btn:active {
+      transform: translateY(0);
+    }
+    .login-footer {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid #f1f5f9;
+      text-align: center;
+      font-size: 11.5px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    @media (max-width: 480px) {
+      .login-shell {
+        padding: 26px 20px 22px;
+        border-radius: 18px;
+      }
+      .brand-emblem {
+        width: 54px;
+        height: 54px;
+        margin-bottom: 12px;
+      }
+      .brand-header h1 { font-size: 20px; }
+      .submit-btn { height: 48px; font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="login-shell" id="loginCard">
+    <div class="brand-header">
+      <div class="brand-emblem" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+      <h1>Multiple City of Assam</h1>
+      <p>Streetlight GIS Portal · Password Authentication</p>
+    </div>
+
+    <form id="loginForm" autocomplete="off">
+      <label class="field-label" for="loginPasswordInput">Enter Access Password</label>
+      <div class="pw-group">
+        <input class="pw-input" id="loginPasswordInput" type="password" placeholder="Password" autocomplete="current-password" required autofocus />
+        <button class="pw-toggle" id="togglePasswordBtn" type="button" aria-label="Show or hide password" title="Show / hide password">
+          <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
+      <div class="error-msg" id="loginError" role="alert">Incorrect password. Please try again.</div>
+      <button class="submit-btn" type="submit">Authenticate &amp; Open Map →</button>
+    </form>
+
+    <div class="login-footer">Authorized Personnel Only · Multiple City of Assam</div>
+  </main>
+
+  <script>
+    const AUTH_EXPECTED_HASH = '1ed3abf8ced1fbf8f569fc513c827c4fbc9b924e9b435d588e20e1d4cbee2b90';
+    const AUTH_SESSION_KEY = 'mca_auth_session_v1';
+    const AUTH_WINDOW_PREFIX = 'MCA_AUTH:';
+
+    function isSessionUnlocked() {
+      try {
+        if (sessionStorage.getItem(AUTH_SESSION_KEY) === AUTH_EXPECTED_HASH) return true;
+      } catch (e) {}
+      try {
+        if (typeof window !== 'undefined' && window.name === AUTH_WINDOW_PREFIX + AUTH_EXPECTED_HASH) return true;
+      } catch (e) {}
+      return false;
+    }
+
+    function setSessionUnlocked() {
+      try { sessionStorage.setItem(AUTH_SESSION_KEY, AUTH_EXPECTED_HASH); } catch (e) {}
+      try { window.name = AUTH_WINDOW_PREFIX + AUTH_EXPECTED_HASH; } catch (e) {}
+    }
+
+    function clearSessionUnlocked() {
+      try { sessionStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+      try { window.name = ''; } catch (e) {}
+    }
+    function sha256Hex(ascii) {
+      const rightRotate = (v, amt) => (v >>> amt) | (v << (32 - amt));
+      const utf8 = unescape(encodeURIComponent(ascii));
+      const len = utf8.length;
+      const words = [];
+      for (let i = 0; i < len; i++) {
+        words[i >> 2] |= (utf8.charCodeAt(i) & 0xff) << (24 - (i % 4) * 8);
+      }
+      words[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+      words[(((len + 8) >> 6) + 1) * 16 - 1] = len * 8;
+
+      const H = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+      ];
+      const K = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+      ];
+      const w = new Array(64);
+      for (let i = 0; i < words.length; i += 16) {
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let t = 0; t < 64; t++) {
+          if (t < 16) w[t] = words[i + t] | 0;
+          else {
+            const s0 = rightRotate(w[t - 15], 7) ^ rightRotate(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+            const s1 = rightRotate(w[t - 2], 17) ^ rightRotate(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+            w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+          }
+          const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+          const ch = (e & f) ^ (~e & g);
+          const temp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+          const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) | 0;
+          h = g; g = f; f = e; e = (d + temp1) | 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+        }
+        H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+        H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+      }
+      return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const form = document.getElementById('loginForm');
+      const pwInput = document.getElementById('loginPasswordInput');
+      const toggleBtn = document.getElementById('togglePasswordBtn');
+      const errorBox = document.getElementById('loginError');
+      const card = document.getElementById('loginCard');
+
+      toggleBtn.addEventListener('click', () => {
+        const isPw = pwInput.type === 'password';
+        pwInput.type = isPw ? 'text' : 'password';
+        toggleBtn.setAttribute('aria-label', isPw ? 'Hide password' : 'Show password');
+      });
+
+      pwInput.addEventListener('input', () => {
+        errorBox.classList.remove('visible');
+      });
+
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const entered = pwInput.value || '';
+        if (sha256Hex(entered) === AUTH_EXPECTED_HASH) {
+          errorBox.classList.remove('visible');
+          setSessionUnlocked();
+          window.location.href = './map.html';
+        } else {
+          errorBox.classList.add('visible');
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          pwInput.select();
+        }
+      });
+
+      pwInput.focus();
+    });
+  </script>
+</body>
+</html>
