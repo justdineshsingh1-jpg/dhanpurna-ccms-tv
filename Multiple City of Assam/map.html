@@ -1637,6 +1637,11 @@
 
     const byId = id => document.getElementById(id);
 
+    function getLightUnits(r) {
+      if (!r || r.kind === 'panel' || r.kind === 'pole') return 0;
+      return r.kind === 'double-decorative' ? 2 : 1;
+    }
+
     // =========================================================================
     // 2. CLEAN PIN SPRITES (Lights, Decorative, Panels, Poles)
     // =========================================================================
@@ -1798,7 +1803,7 @@
         { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
         { svg: SVG_ICONS.lightWorking, label: 'Light', key: 'light' },
         { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative', key: 'single-decorative' },
-        { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative', key: 'double-decorative' },
+        { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative (2x)', key: 'double-decorative' },
         { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole' }
       ];
       byId('customLegend').innerHTML = items.map(i => {
@@ -2269,9 +2274,11 @@
       for (let i = 0; i < allRecords.length; i++) {
         const r = allRecords[i];
 
+        const units = getLightUnits(r);
+
         if (r.city && r.city !== 'Unassigned') {
-          if (r.kind !== 'panel' && r.kind !== 'pole') {
-            cityMap.set(r.city, (cityMap.get(r.city) || 0) + 1);
+          if (units > 0) {
+            cityMap.set(r.city, (cityMap.get(r.city) || 0) + units);
           }
           if (!lookupCities.has(r.city.toLowerCase())) {
             lookupCities.set(r.city.toLowerCase(), r.city);
@@ -2292,7 +2299,7 @@
             panelMap.set(r.panelKey, pInfo);
             lookupPanels.set(r.panel.toLowerCase(), pInfo);
           }
-          panelMap.get(r.panelKey).count++;
+          panelMap.get(r.panelKey).count += units;
         }
 
         if (r.lane && r.lane !== 'Lane not specified') {
@@ -2308,7 +2315,7 @@
             roadMap.set(roadKey, rdInfo);
             lookupRoads.set(r.lane.toLowerCase(), rdInfo);
           }
-          roadMap.get(roadKey).count++;
+          roadMap.get(roadKey).count += units;
         }
       }
 
@@ -3475,17 +3482,18 @@
           totalPoles++;
           if (cs) cs.poles++;
         } else {
-          totalLights++;
+          const units = getLightUnits(r);
+          totalLights += units;
           if (cs) {
-            cs.lights++;
+            cs.lights += units;
             if (r.lane) cs.roads.add(r.lane);
           }
           if (r.kind === 'single-decorative') {
             totalSingleDec++;
             if (cs) cs.singleDec++;
           } else if (r.kind === 'double-decorative') {
-            totalDoubleDec++;
-            if (cs) cs.doubleDec++;
+            totalDoubleDec += 2;
+            if (cs) cs.doubleDec += 2;
           } else {
             totalCcmsLights++;
             if (cs) cs.ccmsLights++;
@@ -3495,7 +3503,7 @@
               panelsMap.set(r.panelKey, { key: r.panelKey, label: r.panel, city: r.city, lane: r.lane, lights: 0 });
             }
             const ps = panelsMap.get(r.panelKey);
-            ps.lights++;
+            ps.lights += units;
           }
           if (r.lane) {
             const rk = `${r.city}::${r.lane}`;
@@ -3503,7 +3511,7 @@
               roadsMap.set(rk, { label: r.lane, city: r.city, lights: 0 });
             }
             const rs = roadsMap.get(rk);
-            rs.lights++;
+            rs.lights += units;
           }
         }
 
@@ -3512,7 +3520,7 @@
           if (!contractorsMap.has(ck)) contractorsMap.set(ck, { name: ck, lights: 0, panels: 0, cities: new Set() });
           const cObj = contractorsMap.get(ck);
           if (r.kind === 'panel') cObj.panels++;
-          else if (r.kind !== 'pole') cObj.lights++;
+          else cObj.lights += getLightUnits(r);
           if (r.city) cObj.cities.add(r.city);
         }
 
@@ -3831,7 +3839,7 @@
 
       const matchedCity = matchCityInText(raw) || matchCityInText(lower);
       if (matchedCity) {
-        const count = allRecords.filter(r => r.city === matchedCity && r.kind !== 'panel' && r.kind !== 'pole').length;
+        const count = allRecords.reduce((sum, r) => sum + (r.city === matchedCity ? getLightUnits(r) : 0), 0);
         const disp = matchedCity.replace('-', ' ');
         let title = disp;
         let speech = `Showing ${disp}, ${count} lights.`;
@@ -4523,9 +4531,10 @@
 
       allRecords.forEach(r => {
         assetCounts.set(r.city, (assetCounts.get(r.city) || 0) + 1);
-        if (r.kind !== 'panel' && r.kind !== 'pole') {
-          lightCounts.set(r.city, (lightCounts.get(r.city) || 0) + 1);
-          totalAllLights++;
+        const units = getLightUnits(r);
+        if (units > 0) {
+          lightCounts.set(r.city, (lightCounts.get(r.city) || 0) + units);
+          totalAllLights += units;
         }
       });
 
@@ -4638,7 +4647,7 @@
           }
 
           if (city) {
-            const cityLights = filteredList.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
+            const cityLights = filteredList.reduce((sum, r) => sum + getLightUnits(r), 0);
             const cLat = (minLat + maxLat) / 2;
             const cLng = (minLng + maxLng) / 2;
             showToast(`📍 Showing ${city.replace('-', ' ')} (${cLat.toFixed(4)}, ${cLng.toFixed(4)}) · ${cityLights.toLocaleString()} lights`);
@@ -4918,7 +4927,7 @@
       renderViewportSmart();
 
       const panelRec = circuitItems.find(r => r.kind === 'panel') || circuitItems[0];
-      const lightCount = circuitItems.filter(r => r.kind !== 'panel' && r.kind !== 'pole').length;
+      const lightCount = circuitItems.reduce((sum, r) => sum + getLightUnits(r), 0);
       const lanes = new Set(circuitItems.map(r => r.lane).filter(Boolean));
 
       byId('circuitBanner').classList.add('active');
@@ -5088,13 +5097,14 @@
 
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
+        const units = getLightUnits(r);
         if (r.kind === 'panel') panels++;
-        else if (r.kind !== 'pole') {
-          lights++;
+        else if (units > 0) {
+          lights += units;
           const key = `${r.city}|${r.lane}`;
           const prev = roadCounts.get(key);
-          if (prev) prev.count++;
-          else roadCounts.set(key, { key, lane: r.lane, city: r.city, count: 1 });
+          if (prev) prev.count += units;
+          else roadCounts.set(key, { key, lane: r.lane, city: r.city, count: units });
         }
       }
 
@@ -5167,15 +5177,18 @@
     }
 
     function buildPopupHtml(r) {
+      const hasCircuitPoints = r.panelKey
+        ? allRecords.some(x => x.kind !== 'panel' && x.panelKey === r.panelKey)
+        : false;
       const linkedCount = r.panelKey
-        ? allRecords.filter(x => x.kind !== 'panel' && x.panelKey === r.panelKey).length
+        ? allRecords.reduce((sum, x) => sum + (x.panelKey === r.panelKey ? getLightUnits(x) : 0), 0)
         : 0;
 
       const fields = [
         ['City', r.city],
         ['Road / Bye-Lane', r.lane],
         ['Panel', r.panel],
-        ['Asset Type', r.item],
+        ['Asset Type', r.kind === 'double-decorative' ? `${r.item} (2 lights)` : r.item],
         r.pole ? ['Pole Type', r.pole] : null,
         r.date ? ['Survey Date', `${r.date} ${r.time}`.trim()] : null,
         r.surveyor ? ['Surveyor', r.surveyor] : null,
@@ -5188,7 +5201,7 @@
         `<div class="popup-key">${esc(k)}</div><div class="popup-value">${esc(v)}</div>`
       ).join('');
 
-      const traceBtn = linkedCount > 0
+      const traceBtn = hasCircuitPoints
         ? `<button class="popup-btn primary" type="button" data-panel-key="${esc(r.panelKey)}">⚡ Trace panel circuit</button>`
         : '';
 
