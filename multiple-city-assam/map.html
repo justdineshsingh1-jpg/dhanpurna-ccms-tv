@@ -1888,7 +1888,11 @@
     };
 
     function buildLegend(selectedCity = '') {
-      const isNorthGuwahati = selectedCity === 'North-Guwahati';
+      const hasOnlyNorthGuwahatiRows = !activePanelKey && Array.isArray(filteredList) && filteredList.length > 0 &&
+        filteredList.every(r => /^north[- ]?guwahati$/i.test(String(r.city || '').trim()));
+      const isNorthGuwahati = /^north[- ]?guwahati$/i.test(String(selectedCity || '').trim()) ||
+        /^north[- ]?guwahati\|/i.test(String(activePanelKey || '')) ||
+        hasOnlyNorthGuwahatiRows;
       const items = isNorthGuwahati
         ? [
             { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel', title: 'Click to filter & highlight all Panels' },
@@ -4671,14 +4675,6 @@
         }
       });
       byId('activeCityCountLabel').textContent = city || 'All 11 Cities';
-      buildLegend(city);
-
-      // Update active visual state on legend buttons
-      document.querySelectorAll('.legend-item[data-legend-key]').forEach(btn => {
-        const isAct = btn.dataset.legendKey === activeLegendFilter;
-        btn.classList.toggle('active', isAct);
-        btn.setAttribute('aria-pressed', String(isAct));
-      });
 
       // Update active visual state on top stats & sidebar stats
       const topLightsEl = byId('topStatLights');
@@ -4720,6 +4716,7 @@
       });
 
       updateStatsAndRoads(filteredList);
+      buildLegend(city);
 
       if (zoomToFit && map) {
         map.invalidateSize({ animate: false });
@@ -5036,6 +5033,7 @@
       }
 
       renderViewportSmart();
+      buildLegend(byId('citySelect') ? byId('citySelect').value : '');
 
       const panelRec = circuitItems.find(r => r.kind === 'panel') || circuitItems[0];
       const lightCount = circuitItems.reduce((sum, r) => sum + getLightUnits(r), 0);
@@ -5065,6 +5063,7 @@
       if (shouldRefresh) {
         renderViewportSmart();
       }
+      buildLegend(byId('citySelect') ? byId('citySelect').value : '');
     }
 
     function drawByeLaneCircuit(group) {
