@@ -169,8 +169,20 @@
 
     /* Voice Answer Popover Card */
     .voice-answer-card{position:absolute;top:48px;left:0;right:0;background:rgba(255,255,255,.98);backdrop-filter:blur(8px);border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 10px 25px -5px rgba(15,23,42,.2),0 8px 10px -6px rgba(15,23,42,.1);padding:12px 14px;z-index:680;transition:all .25s ease;animation:slideDown .25s ease-out}
+    .voice-answer-card.wide{width:min(640px,calc(100vw - 24px));left:50%;transform:translateX(-50%);right:auto;animation:none}
     .voice-answer-card.hidden{display:none}
     @keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+    .panel-summary-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;flex-wrap:wrap}
+    .panel-summary-filter{flex:1;min-width:160px;height:30px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;outline:none;background:#fff;color:#0f172a}
+    .panel-summary-filter:focus{border-color:#0284c7;box-shadow:0 0 0 2px rgba(2,132,199,.18)}
+    .panel-summary-table-wrap{max-height:min(46vh,360px);overflow:auto;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+    .panel-summary-table{width:100%;border-collapse:collapse;font-size:11.5px;font-weight:500}
+    .panel-summary-table th{position:sticky;top:0;z-index:2;background:#f1f5f9;color:#334155;font-weight:700;padding:6px 8px;border-bottom:1px solid #cbd5e1;text-align:left;white-space:nowrap}
+    .panel-summary-table th.num,.panel-summary-table td.num{text-align:right}
+    .panel-summary-table td{padding:5px 8px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:middle}
+    .panel-summary-row{cursor:pointer;transition:background .12s}
+    .panel-summary-row:hover{background:#eff6ff}
+    .panel-summary-table tfoot td{position:sticky;bottom:0;z-index:2;background:#f8fafc;font-weight:800;border-top:2px solid #94a3b8;border-bottom:0;color:#0f172a}
     .voice-answer-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
     .voice-answer-title{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .voice-answer-icon{font-size:14px}
@@ -354,6 +366,7 @@
       .map-search-control{
         top:10px;left:10px;right:10px;width:auto;max-width:none;transform:none;
       }
+      .voice-answer-card.wide{width:auto;left:0;right:0;transform:none}
       .map-search-control .search{
         height:40px;font-size:13px;padding:0 68px 0 38px;
       }
@@ -2200,7 +2213,7 @@
 
     function isGuwahatiAnalyticalQuestion(lower) {
       if (!lower) return false;
-      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|sabse|kis ward|kitne|kitna|kaun)\b/i.test(lower)
+      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|panel[\s-]*(?:wise|list|table|chart|connected)|all\s+panels|each\s+panel|every\s+panel|sabse|kis ward|kitne|kitna|kaun)\b/i.test(lower)
         || /\?$/.test(lower);
     }
 
@@ -2233,8 +2246,20 @@
         }
 
         if (r.panelKey && r.panel && r.panel !== 'Panel not specified') {
-          if (!panelsMap.has(r.panelKey)) panelsMap.set(r.panelKey, { key: r.panelKey, label: r.panel, ward: wKey || '', lane: r.lane, lights: 0, faulty: 0 });
+          if (!panelsMap.has(r.panelKey)) {
+            const pNumMatch = r.panel.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+            panelsMap.set(r.panelKey, {
+              key: r.panelKey,
+              label: r.panel,
+              panelNum: pNumMatch ? parseInt(pNumMatch[1], 10) : 999999,
+              ward: wKey || '',
+              lane: r.lane,
+              lights: 0,
+              faulty: 0
+            });
+          }
           const ps = panelsMap.get(r.panelKey);
+          if (!ps.ward && wKey) ps.ward = wKey;
           if (r.kind !== 'panel' && r.kind !== 'pole') ps.lights++;
           if (r.stState === 'faulty') ps.faulty++;
         }
@@ -2287,6 +2312,65 @@
       };
     }
 
+    function buildGuwahatiPanelSummaryTable(panels, stats, headingLabel = 'Guwahati Panel Summary') {
+      const sortedPanels = [...panels].sort((a, b) => a.panelNum - b.panelNum || a.label.localeCompare(b.label));
+      let connectedTotal = 0, faultyTotal = 0;
+      const rowsHtml = sortedPanels.map((p, idx) => {
+        connectedTotal += p.lights;
+        faultyTotal += p.faulty;
+        const badgeNo = p.panelNum < 999999 ? `P-${p.panelNum}` : String(idx + 1);
+        const searchMeta = `${badgeNo} ${p.label} ward ${p.ward || ''}`.toLowerCase();
+        return `<tr class="panel-summary-row" data-panel-key="${esc(p.key)}" data-search="${esc(searchMeta)}" data-lights="${p.lights}" data-faulty="${p.faulty}" title="Click to trace ${esc(p.label)} on the map">
+          <td style="font-weight:700;color:#0284c7;white-space:nowrap;">${esc(badgeNo)}</td>
+          <td>${esc(p.label)}</td>
+          <td class="num" style="white-space:nowrap;">${p.ward ? 'W-' + esc(p.ward) : '—'}</td>
+          <td class="num" style="font-weight:700;">${p.lights.toLocaleString()}</td>
+          <td class="num" style="color:${p.faulty > 0 ? '#dc2626' : '#16a34a'};font-weight:700;">${p.faulty.toLocaleString()}</td>
+        </tr>`;
+      }).join('');
+
+      const tableHtml = `
+        <div style="font-size:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <strong>📊 ${esc(headingLabel)}</strong>
+          <span style="color:#475569;font-size:11px;">(${sortedPanels.length.toLocaleString()} Panels · 💡 ${connectedTotal.toLocaleString()} Lights · ⚠️ ${faultyTotal.toLocaleString()} Not Working · ${stats.uptimePct.toFixed(1)}% Working)</span>
+        </div>
+        <div class="panel-summary-tools">
+          <input type="text" class="panel-summary-filter" id="panelSummaryFilter" placeholder="Filter by panel no, location, or ward..." autocomplete="off">
+          <span id="panelSummaryFilterMeta" style="font-size:11px;color:#64748b;font-weight:600;">Click any row to trace</span>
+        </div>
+        <div class="panel-summary-table-wrap">
+          <table class="panel-summary-table">
+            <thead>
+              <tr>
+                <th>Panel</th>
+                <th>Location / Name</th>
+                <th class="num">Ward</th>
+                <th class="num">Lights</th>
+                <th class="num">Faulty</th>
+              </tr>
+            </thead>
+            <tbody id="panelSummaryTbody">
+              ${rowsHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" id="panelSummaryFootLabel">TOTAL (${sortedPanels.length.toLocaleString()} Panels)</td>
+                <td class="num">All</td>
+                <td class="num" id="panelSummaryFootLights">${connectedTotal.toLocaleString()}</td>
+                <td class="num" id="panelSummaryFootFaulty" style="color:${faultyTotal > 0 ? '#dc2626' : '#16a34a'};">${faultyTotal.toLocaleString()}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>`;
+
+      return {
+        tableHtml,
+        panelCount: sortedPanels.length,
+        connectedTotal,
+        faultyTotal
+      };
+    }
+
     function answerGuwahatiAnalyticsQuestion(raw) {
       if (!allRecords || allRecords.length === 0) return null;
       const lower = normalizePhonetics(raw || '').toLowerCase().replace(/[?,.!]+$/, '').trim();
@@ -2301,10 +2385,25 @@
       const isPhaseIntent = /\b(?:phase|phases)\b/i.test(lower);
       const isContractorIntent = /\b(?:contractor|contractors|contactor|vendor|agency)\b/i.test(lower);
       const isPoleIntent = /\b(?:pole|poles|gi|rcc|octagonal)\b/i.test(lower);
+      const isSummaryListWord = /\b(?:summary|breakdown|table|list|wise|overview|report|chart)\b/i.test(lower);
+      const isPanelSummaryIntent = (isPanelIntent && (isSummaryListWord || /\b(?:all|each|every|connected)\b/i.test(lower)))
+        || (/^(?:show\s+|open\s+|give\s+me\s+|display\s+)?(?:overall\s+|full\s+|guwahati\s+|live\s+)?summary\b/i.test(lower) && !isWardIntent && !isPhaseIntent && !isContractorIntent && !isPoleIntent && !isRoadIntent);
 
       // 1. Specific Ward question ("How many not working lights in Ward 23?", "Ward 12 summary")
       const wardNum = parseWardQuery(raw) || parseWardQuery(lower);
       if (wardNum !== null) {
+        if (isPanelIntent && isSummaryListWord) {
+          const wardPanels = stats.panelList.filter(p => String(p.ward) === String(wardNum));
+          if (wardPanels.length > 0) {
+            const tbl = buildGuwahatiPanelSummaryTable(wardPanels, stats, `Ward ${wardNum} Panel Summary`);
+            return {
+              type: 'analytics', score: 148, title: `Ward ${wardNum} Panel Summary`,
+              action: 'filter_ward', ward: String(wardNum), keepOpen: true, wideCard: true,
+              speech: `Ward ${wardNum} has ${tbl.panelCount} panels with ${tbl.connectedTotal} connected lights.`,
+              answer: tbl.tableHtml
+            };
+          }
+        }
         const ws = stats.wardList.find(w => w.ward === String(wardNum));
         if (ws) {
           const pctStr = ws.uptimePct.toFixed(1);
@@ -2331,6 +2430,16 @@
             answer: `🏛️ <strong>Ward ${esc(ws.ward)} Live Summary:</strong><br>• 💡 Lights: <strong>${ws.lights.toLocaleString()}</strong> (${pctStr}% working)<br>• 🅿️ Panels: <strong>${ws.panels}</strong> · ⚠️ Not Working: <strong>${ws.faulty}</strong>`
           };
         }
+      }
+
+      if (isPanelSummaryIntent) {
+        const tbl = buildGuwahatiPanelSummaryTable(stats.panelList, stats, 'Guwahati Panel Summary (Connected Lights)');
+        return {
+          type: 'analytics', score: 150, title: 'Guwahati Panel Summary',
+          action: 'none', keepOpen: true, wideCard: true,
+          speech: `Guwahati has ${tbl.panelCount} panels with ${tbl.connectedTotal} total connected lights. Panel summary table is displayed.`,
+          answer: tbl.tableHtml
+        };
       }
 
       // 2. Which Ward has highest/lowest not working lights or total lights or panels?
@@ -2475,7 +2584,29 @@
       }
       actionBtns += '<button class="voice-action-btn" type="button" id="voiceBtnSpeak">🔊 Listen</button>';
 
-      showVoiceAnswer('success', '✅ ' + (result.title || 'Found'), rawText || result.rawQuery || '', result.answer, actionBtns, 14000);
+      showVoiceAnswer('success', '✅ ' + (result.title || 'Found'), rawText || result.rawQuery || '', result.answer, actionBtns, result.keepOpen ? 0 : 14000, !!result.wideCard);
+
+      const filterEl = byId('panelSummaryFilter');
+      if (filterEl) {
+        filterEl.addEventListener('input', () => {
+          const q = filterEl.value.toLowerCase().trim();
+          const tbody = byId('panelSummaryTbody');
+          if (!tbody) return;
+          let visibleCount = 0, visibleLights = 0, visibleFaulty = 0;
+          tbody.querySelectorAll('tr.panel-summary-row').forEach(tr => {
+            const match = !q || (tr.dataset.search || '').includes(q);
+            tr.style.display = match ? '' : 'none';
+            if (match) {
+              visibleCount++;
+              visibleLights += Number(tr.dataset.lights || 0);
+              visibleFaulty += Number(tr.dataset.faulty || 0);
+            }
+          });
+          if (byId('panelSummaryFootLabel')) byId('panelSummaryFootLabel').textContent = q ? `Matching (${visibleCount.toLocaleString()} Panels)` : `TOTAL (${visibleCount.toLocaleString()} Panels)`;
+          if (byId('panelSummaryFootLights')) byId('panelSummaryFootLights').textContent = visibleLights.toLocaleString();
+          if (byId('panelSummaryFootFaulty')) byId('panelSummaryFootFaulty').textContent = visibleFaulty.toLocaleString();
+        });
+      }
 
       if (result.action === 'activate_panel') {
         byId('searchInput').value = result.panelLabel || ('Panel ' + (result.panelNum || ''));
@@ -2978,7 +3109,7 @@
       }
     }
 
-    function showVoiceAnswer(badgeState, statusText, heardText, bodyHtml, actionButtonsHtml = '', autoDismiss = 14000) {
+    function showVoiceAnswer(badgeState, statusText, heardText, bodyHtml, actionButtonsHtml = '', autoDismiss = 14000, isWide = false) {
       const card = byId('voiceAnswerCard');
       const queryHeard = byId('voiceQueryHeard');
       const bodyEl = byId('voiceAnswerText');
@@ -2986,6 +3117,7 @@
       if (!card || !bodyEl) return;
 
       setVoiceVisualState(badgeState, statusText);
+      card.classList.toggle('wide', !!isWide);
       if (queryHeard) queryHeard.textContent = heardText ? ' "' + heardText + '"' : '';
       bodyEl.innerHTML = bodyHtml;
       if (actionsEl) actionsEl.innerHTML = actionButtonsHtml;
