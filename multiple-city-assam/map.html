@@ -1770,6 +1770,94 @@
       return c;
     }
 
+    function createAssetCircleSprite(size, kind) {
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), 3);
+      const c = document.createElement('canvas');
+      const s = Math.round(size * dpr);
+      c.width = s;
+      c.height = s;
+      c.style.width = `${size}px`;
+      c.style.height = `${size}px`;
+      const ctx = c.getContext('2d');
+      ctx.scale(s / 36, s / 36);
+
+      const bgColor = kind === 'double-decorative'
+        ? '#7c3aed'
+        : (kind === 'pole' ? '#334155' : '#0d9488');
+
+      ctx.beginPath();
+      ctx.arc(18, 18, 15.5, 0, Math.PI * 2);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round';
+      if (kind === 'double-decorative') {
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(18, 10);
+        ctx.lineTo(18, 29);
+        ctx.stroke();
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(18, 15);
+        ctx.quadraticCurveTo(11, 10, 10, 15);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(18, 15);
+        ctx.quadraticCurveTo(25, 10, 26, 15);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(10, 16.5, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(26, 16.5, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'pole') {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(18, 8);
+        ctx.lineTo(18, 28);
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(11, 13);
+        ctx.lineTo(25, 13);
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(13, 18);
+        ctx.lineTo(23, 18);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(16.5, 10.5);
+        ctx.lineTo(16.5, 29);
+        ctx.stroke();
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(16.5, 14);
+        ctx.quadraticCurveTo(24.5, 9.5, 24.5, 15);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(24.5, 16.8, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(16.5, 9.5, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      return c;
+    }
+
     const SPRITES = {
       initialized: false,
       init() {
@@ -1780,17 +1868,17 @@
         this.pinWorkingMedium = createPinSprite(16, 21, '#ffa705');
         this.pinWorkingLarge = createPinSprite(22, 28, '#ffa705');
 
-        this.pinSingleDecSmall = createPinSprite(13, 17, '#0d9488');
-        this.pinSingleDecMedium = createPinSprite(16, 21, '#0d9488');
-        this.pinSingleDecLarge = createPinSprite(22, 28, '#0d9488');
+        this.pinSingleDecSmall = createAssetCircleSprite(15, 'single-decorative');
+        this.pinSingleDecMedium = createAssetCircleSprite(19, 'single-decorative');
+        this.pinSingleDecLarge = createAssetCircleSprite(25, 'single-decorative');
 
-        this.pinDoubleDecSmall = createPinSprite(13, 17, '#7c3aed');
-        this.pinDoubleDecMedium = createPinSprite(16, 21, '#7c3aed');
-        this.pinDoubleDecLarge = createPinSprite(22, 28, '#7c3aed');
+        this.pinDoubleDecSmall = createAssetCircleSprite(16, 'double-decorative');
+        this.pinDoubleDecMedium = createAssetCircleSprite(20, 'double-decorative');
+        this.pinDoubleDecLarge = createAssetCircleSprite(26, 'double-decorative');
 
-        this.pinPoleSmall = createPinSprite(13, 17, '#475569');
-        this.pinPoleMedium = createPinSprite(16, 21, '#475569');
-        this.pinPoleLarge = createPinSprite(22, 28, '#475569');
+        this.pinPoleSmall = createAssetCircleSprite(14, 'pole');
+        this.pinPoleMedium = createAssetCircleSprite(18, 'pole');
+        this.pinPoleLarge = createAssetCircleSprite(22, 'pole');
 
         this.panelSmall = createPanelCircleSprite(13);
         this.panelMedium = createPanelCircleSprite(16);
@@ -4798,17 +4886,18 @@
                 bucket.push({ x: pt.x, y: pt.y, r: pRadius + 4, record: r, isPanel: true });
               }
             } else {
-              visibleLights.push({ pt, active, r });
+              const isCircleBadge = r.kind === 'single-decorative' || r.kind === 'double-decorative' || r.kind === 'pole';
+              visibleLights.push({ pt, active, r, isCircleBadge });
               const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
               let bucket = hitGrid.get(key);
               if (!bucket) hitGrid.set(key, bucket = []);
-              bucket.push({ x: pt.x, y: pt.y - anchorY / 2, r: 11, record: r, isPanel: false });
+              bucket.push({ x: pt.x, y: isCircleBadge ? pt.y : (pt.y - anchorY / 2), r: isCircleBadge ? 13 : 11, record: r, isPanel: false });
             }
           }
 
           // 1. Draw all survey lights FIRST
           for (let i = 0; i < visibleLights.length; i++) {
-            const { pt, active, r } = visibleLights[i];
+            const { pt, active, r, isCircleBadge } = visibleLights[i];
             ctx.globalAlpha = 1.0;
 
             let type = 'Working';
@@ -4817,14 +4906,28 @@
             else if (r.kind === 'pole') type = 'Pole';
 
             const lightSprite = SPRITES[`pin${type}${sizeKey}`] || SPRITES[`pinWorking${sizeKey}`];
-            ctx.drawImage(lightSprite, Math.round(pt.x - anchorX), Math.round(pt.y - anchorY), pinW, pinH);
+            if (isCircleBadge) {
+              const badgeW = lightSprite.style ? parseInt(lightSprite.style.width, 10) : 19;
+              const badgeHalf = Math.round(badgeW / 2);
+              ctx.drawImage(lightSprite, Math.round(pt.x - badgeHalf), Math.round(pt.y - badgeHalf), badgeW, badgeW);
 
-            if (active) {
-              ctx.beginPath();
-              ctx.arc(pt.x, pt.y - anchorY / 2, anchorX + 4, 0, Math.PI * 2);
-              ctx.strokeStyle = '#facc15';
-              ctx.lineWidth = 2.5;
-              ctx.stroke();
+              if (active) {
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, badgeHalf + 4, 0, Math.PI * 2);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+              }
+            } else {
+              ctx.drawImage(lightSprite, Math.round(pt.x - anchorX), Math.round(pt.y - anchorY), pinW, pinH);
+
+              if (active) {
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y - anchorY / 2, anchorX + 4, 0, Math.PI * 2);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+              }
             }
           }
 

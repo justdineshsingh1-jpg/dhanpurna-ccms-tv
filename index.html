@@ -928,6 +928,94 @@
       return c;
     }
 
+    function createAssetCircleSprite(size, kind) {
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), 3);
+      const c = document.createElement('canvas');
+      const s = Math.round(size * dpr);
+      c.width = s;
+      c.height = s;
+      c.style.width = `${size}px`;
+      c.style.height = `${size}px`;
+      const ctx = c.getContext('2d');
+      ctx.scale(s / 36, s / 36);
+
+      const bgColor = kind === 'double-decorative'
+        ? '#7c3aed'
+        : (kind === 'pole' ? '#334155' : '#0d9488');
+
+      ctx.beginPath();
+      ctx.arc(18, 18, 15.5, 0, Math.PI * 2);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round';
+      if (kind === 'double-decorative') {
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(18, 10);
+        ctx.lineTo(18, 29);
+        ctx.stroke();
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(18, 15);
+        ctx.quadraticCurveTo(11, 10, 10, 15);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(18, 15);
+        ctx.quadraticCurveTo(25, 10, 26, 15);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(10, 16.5, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(26, 16.5, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'pole') {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(18, 8);
+        ctx.lineTo(18, 28);
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(11, 13);
+        ctx.lineTo(25, 13);
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(13, 18);
+        ctx.lineTo(23, 18);
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(16.5, 10.5);
+        ctx.lineTo(16.5, 29);
+        ctx.stroke();
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(16.5, 14);
+        ctx.quadraticCurveTo(24.5, 9.5, 24.5, 15);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(24.5, 16.8, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(16.5, 9.5, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      return c;
+    }
+
     const SPRITES = {
       initialized: false,
       init() {
@@ -939,7 +1027,25 @@
         this.pinMedium = createPinSprite(16, 21, '#ffa705');
         this.pinLarge = createPinSprite(22, 28, '#ffa705');
 
-        // CCMS Control Panel circle sprites (compact & sharp green circle with bold P)
+        // Not Working / Faulty light sprites (#dc2626 red teardrop pin)
+        this.pinFaultySmall = createPinSprite(13, 17, '#dc2626');
+        this.pinFaultyMedium = createPinSprite(16, 21, '#dc2626');
+        this.pinFaultyLarge = createPinSprite(22, 28, '#dc2626');
+
+        // Single Decorative (#0d9488 teal lamp circle), Double Decorative (#7c3aed), Pole (#334155)
+        this.singleDecSmall = createAssetCircleSprite(15, 'single-decorative');
+        this.singleDecMedium = createAssetCircleSprite(19, 'single-decorative');
+        this.singleDecLarge = createAssetCircleSprite(25, 'single-decorative');
+
+        this.doubleDecSmall = createAssetCircleSprite(16, 'double-decorative');
+        this.doubleDecMedium = createAssetCircleSprite(20, 'double-decorative');
+        this.doubleDecLarge = createAssetCircleSprite(26, 'double-decorative');
+
+        this.poleSmall = createAssetCircleSprite(14, 'pole');
+        this.poleMedium = createAssetCircleSprite(18, 'pole');
+        this.poleLarge = createAssetCircleSprite(22, 'pole');
+
+        // CCMS Control Panel circle sprites (compact & sharp orange circle with bold P)
         this.panelSmall = createPanelCircleSprite(13);
         this.panelMedium = createPanelCircleSprite(16);
         this.panelLarge = createPanelCircleSprite(20);
@@ -4000,20 +4106,26 @@
           const hitGrid = this._hitGrid;
 
           // Select pin size dynamically based on zoom (matches 2nd & 3rd user images)
+          let sizeKey = 'Medium';
           let lightSprite = SPRITES.pinMedium;
           let panelSprite = SPRITES.panelMedium;
           let pinW = 16, pinH = 21;
           let panelSize = 16;
+          let decSize = 19;
           if (zoom < 11) {
+            sizeKey = 'Small';
             lightSprite = SPRITES.pinSmall;
             panelSprite = SPRITES.panelSmall;
             pinW = 13; pinH = 17;
             panelSize = 13;
+            decSize = 15;
           } else if (zoom >= 13) {
+            sizeKey = 'Large';
             lightSprite = SPRITES.pinLarge;
             panelSprite = SPRITES.panelLarge;
             pinW = 22; pinH = 28;
             panelSize = 20;
+            decSize = 25;
           }
           const anchorX = Math.round(pinW / 2);
           const anchorY = Math.round(pinH * (28 / 30));
@@ -4047,27 +4159,46 @@
                 bucket.push({ x: pt.x, y: pt.y, r: pRadius + 4, record: r, isPanel: true });
               }
             } else {
-              visibleLights.push({ pt, active, r });
+              const isCircleBadge = r.kind === 'single-decorative' || r.kind === 'double-decorative' || r.kind === 'pole';
+              visibleLights.push({ pt, active, r, isCircleBadge });
               const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
               let bucket = hitGrid.get(key);
               if (!bucket) hitGrid.set(key, bucket = []);
-              bucket.push({ x: pt.x, y: pt.y - anchorY / 2, r: 11, record: r, isPanel: false });
+              bucket.push({ x: pt.x, y: isCircleBadge ? pt.y : (pt.y - anchorY / 2), r: isCircleBadge ? Math.max(12, Math.round(decSize / 2) + 4) : 11, record: r, isPanel: false });
             }
           }
 
           // 1. Draw all survey lights FIRST
           for (let i = 0; i < visibleLights.length; i++) {
-            const { pt, active } = visibleLights[i];
+            const { pt, active, r, isCircleBadge } = visibleLights[i];
             ctx.globalAlpha = 1.0;
 
-            ctx.drawImage(lightSprite, Math.round(pt.x - anchorX), Math.round(pt.y - anchorY), pinW, pinH);
+            if (isCircleBadge) {
+              const badgeSprite = r.kind === 'double-decorative'
+                ? SPRITES[`doubleDec${sizeKey}`]
+                : (r.kind === 'pole' ? SPRITES[`pole${sizeKey}`] : SPRITES[`singleDec${sizeKey}`]);
+              const badgeW = badgeSprite.style ? parseInt(badgeSprite.style.width, 10) : decSize;
+              const badgeHalf = Math.round(badgeW / 2);
+              ctx.drawImage(badgeSprite, Math.round(pt.x - badgeHalf), Math.round(pt.y - badgeHalf), badgeW, badgeW);
 
-            if (active) {
-              ctx.beginPath();
-              ctx.arc(pt.x, pt.y - anchorY / 2, anchorX + 4, 0, Math.PI * 2);
-              ctx.strokeStyle = '#facc15';
-              ctx.lineWidth = 2.5;
-              ctx.stroke();
+              if (active) {
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, badgeHalf + 4, 0, Math.PI * 2);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+              }
+            } else {
+              const sprite = r.stState === 'faulty' ? SPRITES[`pinFaulty${sizeKey}`] : lightSprite;
+              ctx.drawImage(sprite, Math.round(pt.x - anchorX), Math.round(pt.y - anchorY), pinW, pinH);
+
+              if (active) {
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y - anchorY / 2, anchorX + 4, 0, Math.PI * 2);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+              }
             }
           }
 
