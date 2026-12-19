@@ -1639,12 +1639,12 @@
     const byId = id => document.getElementById(id);
 
     function getLightUnits(r) {
-      if (!r || r.kind === 'panel' || r.kind === 'pole') return 0;
+      if (!r || r.kind === 'panel') return 0;
       return r.kind === 'double-decorative' ? 2 : 1;
     }
 
     // =========================================================================
-    // 2. CLEAN PIN SPRITES (Lights, Decorative, Panels, Poles)
+    // 2. CLEAN PIN SPRITES (Lights, Decorative, Panels)
     // =========================================================================
     const SVG_ICONS = {
       panel: `<svg width="18" height="18" viewBox="0 0 24 24">
@@ -1668,12 +1668,6 @@
         <path d="M18 15 Q25 10 26 15" fill="none" stroke="#ffffff" stroke-width="2"/>
         <circle cx="10" cy="16.5" r="3.2" fill="#facc15"/>
         <circle cx="26" cy="16.5" r="3.2" fill="#facc15"/>
-      </svg>`,
-      pole: `<svg width="24" height="24" viewBox="0 0 36 36">
-        <circle cx="18" cy="18" r="15" fill="#334155" stroke="#ffffff" stroke-width="2"/>
-        <line x1="18" y1="8" x2="18" y2="28" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/>
-        <line x1="11" y1="13" x2="25" y2="13" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round"/>
-        <line x1="13" y1="18" x2="23" y2="18" stroke="#f8fafc" stroke-width="2" stroke-linecap="round"/>
       </svg>`
     };
 
@@ -1782,9 +1776,7 @@
       const ctx = c.getContext('2d');
       ctx.scale(s / 36, s / 36);
 
-      const bgColor = kind === 'double-decorative'
-        ? '#7c3aed'
-        : (kind === 'pole' ? '#334155' : '#0d9488');
+      const bgColor = kind === 'double-decorative' ? '#7c3aed' : '#0d9488';
 
       ctx.beginPath();
       ctx.arc(18, 18, 15.5, 0, Math.PI * 2);
@@ -1818,23 +1810,6 @@
         ctx.beginPath();
         ctx.arc(26, 16.5, 3.3, 0, Math.PI * 2);
         ctx.fill();
-      } else if (kind === 'pole') {
-        ctx.strokeStyle = '#f8fafc';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(18, 8);
-        ctx.lineTo(18, 28);
-        ctx.stroke();
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(11, 13);
-        ctx.lineTo(25, 13);
-        ctx.stroke();
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(13, 18);
-        ctx.lineTo(23, 18);
-        ctx.stroke();
       } else {
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -1877,10 +1852,6 @@
         this.pinDoubleDecMedium = createAssetCircleSprite(20, 'double-decorative');
         this.pinDoubleDecLarge = createAssetCircleSprite(26, 'double-decorative');
 
-        this.pinPoleSmall = createAssetCircleSprite(14, 'pole');
-        this.pinPoleMedium = createAssetCircleSprite(18, 'pole');
-        this.pinPoleLarge = createAssetCircleSprite(22, 'pole');
-
         this.panelSmall = createPanelCircleSprite(13);
         this.panelMedium = createPanelCircleSprite(16);
         this.panelLarge = createPanelCircleSprite(20);
@@ -1902,8 +1873,7 @@
             { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel', title: 'Click to filter & highlight all Panels' },
             { svg: SVG_ICONS.lightWorking, label: 'Light (90W)', key: 'light', title: 'Click to filter & highlight all Light (90W)' },
             { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative Light (120 W)', key: 'single-decorative', title: 'Click to filter & highlight all Single Decorative Light (120 W)' },
-            { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative Light (240 W)', key: 'double-decorative', title: 'Click to filter & highlight all Double Decorative Light (240 W · 2x lights)' },
-            { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole', title: 'Click to filter & highlight all Poles' }
+            { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative Light (240 W)', key: 'double-decorative', title: 'Click to filter & highlight all Double Decorative Light (240 W · 2x lights)' }
           ];
       byId('customLegend').innerHTML = items.map(i => {
         const isAct = activeLegendFilter === i.key;
@@ -2178,7 +2148,7 @@
       if (hasValidCache) {
         hasCachedCsv = true;
         currentCloudVersion = cached.cloudVersion || '';
-        allRecords = cached.records;
+        allRecords = cached.records.filter(r => r && r.kind !== 'pole');
         updateHeaderInfo((cached.isCloudSynced ? '☁️ Live · ' : '') + (cached.fileName || 'Saved Survey CSV'), allRecords.length, cached.savedAt || 'local');
         buildSearchCatalog();
         buildCityControls();
@@ -2295,7 +2265,6 @@
       const colLane = findCol(['name of bye lane road', 'bye lane road', 'road name', 'lane', 'road']);
       const colPanel = findCol(['panel no location', 'panel no', 'panel number', 'panel location', 'panel']);
       const colItem = findCol(['item light fitting panel', 'item', 'asset type', 'type']);
-      const colPole = findCol(['type of pole', 'pole type', 'pole']);
       const colDate = findCol(['date', 'survey date']);
       const colTime = findCol(['time']);
       const colSurveyor = findCol(['name of surveyor', 'surveyor']);
@@ -2328,11 +2297,11 @@
 
         const rawItem = colItem ? String(r[colItem] || '').trim() : 'Light';
         const lowerItem = rawItem.toLowerCase();
+        if (lowerItem.includes('pole')) continue;
         let kind = 'light';
         if (lowerItem.includes('panel') || lowerItem.includes('transf') || lowerItem.includes('feeder') || lowerItem.includes('distribution')) kind = 'panel';
         else if (lowerItem.includes('double')) kind = 'double-decorative';
         else if (lowerItem.includes('single')) kind = 'single-decorative';
-        else if (lowerItem.includes('pole')) kind = 'pole';
 
 
         const panel = colPanel ? String(r[colPanel] || '').trim() : '';
@@ -2346,7 +2315,6 @@
           panelKey,
           item: rawItem || 'Light',
           kind,
-          pole: colPole ? String(r[colPole] || '').trim() : '',
           date: colDate ? String(r[colDate] || '').trim() : '',
           time: colTime ? String(r[colTime] || '').trim() : '',
           surveyor: colSurveyor ? String(r[colSurveyor] || '').trim() : '',
@@ -3554,32 +3522,29 @@
         || /\?$/.test(lower);
     }
     function computeAssamAnalytics() {
-      let totalLights = 0, totalCcmsLights = 0, totalPanels = 0, totalPoles = 0, totalSingleDec = 0, totalDoubleDec = 0;
+      let totalLights = 0, totalCcmsLights = 0, totalPanels = 0, totalSingleDec = 0, totalDoubleDec = 0;
       const cities = new Map();
       const panelsMap = new Map();
       const roadsMap = new Map();
       const contractorsMap = new Map();
       const surveyorsMap = new Map();
-      const polesMap = new Map();
 
       for (const meta of CITY_ALIASES) {
         cities.set(meta.city, {
           city: meta.city, lights: 0, ccmsLights: 0,
-          panels: 0, poles: 0, singleDec: 0, doubleDec: 0, roads: new Set(), totalRows: 0
+          panels: 0, singleDec: 0, doubleDec: 0, roads: new Set(), totalRows: 0
         });
       }
 
       for (let i = 0; i < allRecords.length; i++) {
         const r = allRecords[i];
+        if (r.kind === 'pole') continue;
         const cs = cities.get(r.city);
         if (cs) cs.totalRows++;
 
         if (r.kind === 'panel') {
           totalPanels++;
           if (cs) cs.panels++;
-        } else if (r.kind === 'pole') {
-          totalPoles++;
-          if (cs) cs.poles++;
         } else {
           const units = getLightUnits(r);
           totalLights += units;
@@ -3630,14 +3595,9 @@
           sObj.count++;
           if (r.city) sObj.cities.add(r.city);
         }
-
-        if (r.pole) {
-          const pk = r.pole.trim();
-          polesMap.set(pk, (polesMap.get(pk) || 0) + 1);
-        }
       }
 
-      const cityList = Array.from(cities.values()).filter(c => c.lights > 0 || c.panels > 0 || c.poles > 0).map(c => ({
+      const cityList = Array.from(cities.values()).filter(c => c.lights > 0 || c.panels > 0).map(c => ({
         ...c,
         decorative: c.singleDec + c.doubleDec,
         roadCount: c.roads.size,
@@ -3645,7 +3605,7 @@
       }));
 
       return {
-        totalLights, totalCcmsLights, totalPanels, totalPoles,
+        totalLights, totalCcmsLights, totalPanels,
         totalSingleDec, totalDoubleDec,
         totalDecorative: totalSingleDec + totalDoubleDec,
         totalRows: allRecords.length,
@@ -3654,8 +3614,7 @@
         panelList: Array.from(panelsMap.values()),
         roadList: Array.from(roadsMap.values()),
         contractorList: Array.from(contractorsMap.values()),
-        surveyorList: Array.from(surveyorsMap.values()).sort((a, b) => b.count - a.count),
-        poleList: Array.from(polesMap.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
+        surveyorList: Array.from(surveyorsMap.values()).sort((a, b) => b.count - a.count)
       };
     }
 
@@ -3676,11 +3635,8 @@
       const isDecIntent = isSingleDecIntent || isDoubleDecIntent || /\b(?:decorative|ornamental)\b/i.test(lower);
       const isContractorIntent = /\b(?:contractor|contractors|contactor|vendor|agency)\b/i.test(lower);
       const isSurveyorIntent = /\b(?:surveyor|surveyors|team|surveyed)\b/i.test(lower);
-      const isPoleMaterialIntent = /\b(?:gi|rcc|ms|octagonal|pole type|pole types|material)\b/i.test(lower);
-      const isPoleIntent = /\b(?:pole|poles)\b/i.test(lower) || isPoleMaterialIntent;
       const isLoadRatioIntent = /\b(?:per panel|lights per panel|average|avg|ratio|overload|overloaded|load|capacity)\b/i.test(lower);
-      const isCityWiseTableIntent = /\b(?:city[\s-]?wise|each city|by city|all cities breakdown|breakdown by city|executive summary)\b/i.test(lower)
-        || (isDecIntent && isPoleIntent);
+      const isCityWiseTableIntent = /\b(?:city[\s-]?wise|each city|by city|all cities breakdown|breakdown by city|executive summary)\b/i.test(lower);
 
       const mentionedCity = matchCityInText(raw) || matchCityInText(q);
       const qLang = detectQueryLanguage(raw);
@@ -3694,7 +3650,6 @@
             <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;">${c.ccmsLights.toLocaleString()}</td>
             <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#0d9488;">${c.singleDec.toLocaleString()}</td>
             <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#7c3aed;">${c.doubleDec.toLocaleString()}</td>
-            <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#475569;">${c.poles.toLocaleString()}</td>
             <td style="padding:3px 4px;border-bottom:1px solid #e2e8f0;text-align:right;color:#ea580c;">${c.panels}</td>
           </tr>`).join('');
         const tableHtml = `
@@ -3707,7 +3662,6 @@
                   <th style="padding:4px 4px;text-align:right;">Light</th>
                   <th style="padding:4px 4px;text-align:right;">1x Dec</th>
                   <th style="padding:4px 4px;text-align:right;">2x Dec</th>
-                  <th style="padding:4px 4px;text-align:right;">Poles</th>
                   <th style="padding:4px 4px;text-align:right;">Panels</th>
                 </tr>
               </thead>
@@ -3718,7 +3672,6 @@
                   <td style="padding:4px 4px;text-align:right;">${stats.totalCcmsLights.toLocaleString()}</td>
                   <td style="padding:4px 4px;text-align:right;color:#0d9488;">${stats.totalSingleDec.toLocaleString()}</td>
                   <td style="padding:4px 4px;text-align:right;color:#7c3aed;">${stats.totalDoubleDec.toLocaleString()}</td>
-                  <td style="padding:4px 4px;text-align:right;color:#475569;">${stats.totalPoles.toLocaleString()}</td>
                   <td style="padding:4px 4px;text-align:right;color:#ea580c;">${stats.totalPanels}</td>
                 </tr>
               </tbody>
@@ -3727,7 +3680,7 @@
         return {
           type: 'analytics', score: 150, title: 'City-Wise Asset Breakdown',
           action: 'show_all', speechLang: langSpeechTag,
-          speech: `Across Assam, there are ${stats.totalCcmsLights} standard lights, ${stats.totalSingleDec} single decorative lights, ${stats.totalDoubleDec} double decorative lights, ${stats.totalPoles} poles, and ${stats.totalPanels} panels.`,
+          speech: `Across Assam, there are ${stats.totalCcmsLights} standard lights, ${stats.totalSingleDec} single decorative lights, ${stats.totalDoubleDec} double decorative lights, and ${stats.totalPanels} panels.`,
           answer: tableHtml
         };
       }
@@ -3736,14 +3689,6 @@
         const cs = cityList.find(c => c.city === mentionedCity);
         if (cs) {
           const cityNameDisp = cs.city.replace('-', ' ');
-          if (isPoleIntent) {
-            return {
-              type: 'analytics', score: 140, title: `${cityNameDisp} · Poles`,
-              action: 'filter_city_poles', city: cs.city, speechLang: langSpeechTag,
-              speech: `${cityNameDisp} has ${cs.poles} standalone poles recorded.`,
-              answer: `🏗️ <strong>${esc(cityNameDisp)}</strong> has <strong>${cs.poles.toLocaleString()}</strong> standalone poles (along with ${cs.lights.toLocaleString()} lights).`
-            };
-          }
           if (isPanelIntent && !isLoadRatioIntent) {
             return {
               type: 'analytics', score: 140, title: `${cityNameDisp} · Panels`,
@@ -3763,8 +3708,8 @@
           return {
             type: 'analytics', score: 140, title: `${cityNameDisp} Summary`,
             action: 'filter_city_all', city: cs.city, speechLang: langSpeechTag,
-            speech: `${cityNameDisp} has ${cs.lights} total lights, including ${cs.ccmsLights} standard lights, ${cs.singleDec} single decorative, ${cs.doubleDec} double decorative, ${cs.poles} poles, and ${cs.panels} panels.`,
-            answer: `📍 <strong>${esc(cityNameDisp)} Summary:</strong><br>• 💡 Lights: <strong>${cs.ccmsLights.toLocaleString()}</strong> · 1x Dec: <strong>${cs.singleDec.toLocaleString()}</strong> · 2x Dec: <strong>${cs.doubleDec.toLocaleString()}</strong><br>• 🅿️ Panels: <strong>${cs.panels}</strong> · 🏗️ Poles: <strong>${cs.poles.toLocaleString()}</strong>`
+            speech: `${cityNameDisp} has ${cs.lights} total lights, including ${cs.ccmsLights} standard lights, ${cs.singleDec} single decorative, ${cs.doubleDec} double decorative, and ${cs.panels} panels.`,
+            answer: `📍 <strong>${esc(cityNameDisp)} Summary:</strong><br>• 💡 Lights: <strong>${cs.ccmsLights.toLocaleString()}</strong> · 1x Dec: <strong>${cs.singleDec.toLocaleString()}</strong> · 2x Dec: <strong>${cs.doubleDec.toLocaleString()}</strong><br>• 🅿️ Panels: <strong>${cs.panels}</strong>`
           };
         }
       }
@@ -3795,30 +3740,6 @@
           action: 'none', speechLang: langSpeechTag,
           speech: top ? `${top.name} has surveyed the most assets with ${top.count} entries.` : 'No surveyor data recorded.',
           answer: `📋 <strong>Top Surveyors (${stats.surveyorList.length} total):</strong><br>${rows || 'No surveyor names found'}`
-        };
-      }
-
-      if (isPoleIntent) {
-        if (!isPoleMaterialIntent && /\b(?:city|cities|town|municipality|which|most|highest|max|lowest|least|fewest|top|rank|kis|sabse|kaun)\b/i.test(lower)) {
-          const sorted = [...cityList].sort((a, b) => isLowest ? (a.poles - b.poles || a.lights - b.lights) : (b.poles - a.poles || b.lights - a.lights));
-          const top = sorted[0];
-          const rows = sorted.slice(0, 7).map((c, i) => `${i + 1}. <strong>${esc(c.city.replace('-', ' '))}</strong>: <strong>${c.poles.toLocaleString()}</strong> poles (${c.lights.toLocaleString()} lights)`).join('<br>');
-          return {
-            type: 'analytics', score: 145, title: isLowest ? 'Lowest Poles City' : 'Highest Poles City',
-            action: top.poles > 0 ? 'filter_city_poles' : 'filter_city_all', city: top.city, speechLang: langSpeechTag,
-            speech: isLowest
-              ? `${top.city.replace('-', ' ')} has the lowest number of poles with ${top.poles}. Total poles across Assam is ${stats.totalPoles}.`
-              : `${top.city.replace('-', ' ')} has the highest number of poles with ${top.poles} out of ${stats.totalPoles} total poles.`,
-            answer: `🏗️ <strong>${isLowest ? 'Cities with Lowest Poles' : 'Cities with Highest Poles'} (Total: ${stats.totalPoles.toLocaleString()}):</strong><br>${rows}`
-          };
-        }
-        const top = stats.poleList[0];
-        const rows = stats.poleList.slice(0, 5).map(p => `• <strong>${esc(p.name)}</strong>: ${p.count.toLocaleString()}`).join('<br>');
-        return {
-          type: 'analytics', score: 138, title: 'Pole Type Breakdown',
-          action: 'none', speechLang: langSpeechTag,
-          speech: top ? `Most common pole type is ${top.name} with ${top.count} units. Total standalone poles: ${stats.totalPoles}.` : 'No pole data found.',
-          answer: `🏗️ <strong>Pole Materials &amp; Standalone Poles (${stats.totalPoles.toLocaleString()}):</strong><br>${rows || 'No pole metadata recorded'}`
         };
       }
 
@@ -3919,8 +3840,8 @@
         return {
           type: 'analytics', score: 132, title: 'Assam Survey Summary',
           action: 'show_all', speechLang: langSpeechTag,
-          speech: `Across Assam, there are ${stats.totalLights} total lights, ${stats.totalPanels} panels, and ${stats.totalPoles} standalone poles.`,
-          answer: `📈 <strong>Assam Survey Summary:</strong><br>• 💡 Total Lights: <strong>${stats.totalLights.toLocaleString()}</strong> (Standard: ${stats.totalCcmsLights.toLocaleString()} · 1x Dec: ${stats.totalSingleDec.toLocaleString()} · 2x Dec: ${stats.totalDoubleDec.toLocaleString()})<br>• 🅿️ Panels: <strong>${stats.totalPanels}</strong> · 🏗️ Poles: <strong>${stats.totalPoles.toLocaleString()}</strong>`
+          speech: `Across Assam, there are ${stats.totalLights} total lights and ${stats.totalPanels} panels.`,
+          answer: `📈 <strong>Assam Survey Summary:</strong><br>• 💡 Total Lights: <strong>${stats.totalLights.toLocaleString()}</strong> (Standard: ${stats.totalCcmsLights.toLocaleString()} · 1x Dec: ${stats.totalSingleDec.toLocaleString()} · 2x Dec: ${stats.totalDoubleDec.toLocaleString()})<br>• 🅿️ Panels: <strong>${stats.totalPanels}</strong>`
         };
       }
 
@@ -4087,14 +4008,6 @@
           activeLegendFilter = 'panel';
           showPanelMarkers = true;
           if (byId('showPanelMarkers')) byId('showPanelMarkers').checked = true;
-          clearActiveCircuit(false);
-          applyFilters(true);
-        } else if (result.action === 'filter_city_poles') {
-          selectedRoadFilter = null;
-          byId('citySelect').value = result.city;
-          byId('searchInput').value = '';
-          byId('clearSearch').style.display = 'none';
-          activeLegendFilter = 'pole';
           clearActiveCircuit(false);
           applyFilters(true);
         } else if (result.action === 'filter_city_all') {
@@ -4267,8 +4180,7 @@
             'panel': '🅿️ Showing all CCMS Control Panels',
             'light': '💡 Showing all Street Lights',
             'single-decorative': '✨ Showing all Single Decorative lights',
-            'double-decorative': '✨ Showing all Double Decorative lights',
-            'pole': '🏗️ Showing all Standalone Poles'
+            'double-decorative': '✨ Showing all Double Decorative lights'
           };
           showToast(labels[key] || `Filtering: ${key}`);
         }
@@ -4560,10 +4472,13 @@
 
           // Strip removed columns before publishing to shared cloud storage
           const keepCols = ((results.meta && results.meta.fields) || []).filter(
-            f => !/^(?:light status|photo location in drive|photo link)$/i.test(String(f).trim())
+            f => !/^(?:light status|photo location in drive|photo link|type of pole)$/i.test(String(f).trim())
+          );
+          const cleanRows = (results.data || []).filter(
+            r => !/pole/i.test(String(r['Item (Light Fitting/Panel)'] || r['Item'] || ''))
           );
           const cleanCsvText = keepCols.length > 0
-            ? Papa.unparse(results.data || [], { columns: keepCols })
+            ? Papa.unparse(cleanRows, { columns: keepCols })
             : '';
 
           await saveDatasetToCache({
@@ -4699,7 +4614,7 @@
         // Interactive Icon / Legend Highlighting
         if (activeLegendFilter) {
           if (activeLegendFilter === 'all-lights') {
-            if (r.kind === 'panel' || r.kind === 'pole') return false;
+            if (r.kind === 'panel') return false;
           } else if (activeLegendFilter === 'light') {
             if (r.kind !== 'light') return false;
           } else if (activeLegendFilter === 'panel') {
@@ -4708,8 +4623,6 @@
             if (r.kind !== 'single-decorative') return false;
           } else if (activeLegendFilter === 'double-decorative') {
             if (r.kind !== 'double-decorative') return false;
-          } else if (activeLegendFilter === 'pole') {
-            if (r.kind !== 'pole') return false;
           }
         }
         return true;
@@ -4891,7 +4804,7 @@
                 bucket.push({ x: pt.x, y: pt.y, r: pRadius + 4, record: r, isPanel: true });
               }
             } else {
-              const isCircleBadge = r.kind === 'single-decorative' || r.kind === 'double-decorative' || r.kind === 'pole';
+              const isCircleBadge = r.kind === 'single-decorative' || r.kind === 'double-decorative';
               visibleLights.push({ pt, active, r, isCircleBadge });
               const key = `${Math.floor(pt.x / gridSize)}:${Math.floor(pt.y / gridSize)}`;
               let bucket = hitGrid.get(key);
@@ -4908,7 +4821,6 @@
             let type = 'Working';
             if (r.kind === 'single-decorative') type = 'SingleDec';
             else if (r.kind === 'double-decorative') type = 'DoubleDec';
-            else if (r.kind === 'pole') type = 'Pole';
 
             const lightSprite = SPRITES[`pin${type}${sizeKey}`] || SPRITES[`pinWorking${sizeKey}`];
             if (isCircleBadge) {
@@ -5299,7 +5211,6 @@
         ['Road / Bye-Lane', r.lane],
         ['Panel', r.panel],
         ['Asset Type', r.kind === 'double-decorative' ? `${r.item} (2 lights)` : r.item],
-        r.pole ? ['Pole Type', r.pole] : null,
         r.date ? ['Survey Date', `${r.date} ${r.time}`.trim()] : null,
         r.surveyor ? ['Surveyor', r.surveyor] : null,
         r.contractor ? ['Contractor', r.contractor] : null,
