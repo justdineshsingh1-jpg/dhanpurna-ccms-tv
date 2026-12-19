@@ -2230,7 +2230,7 @@
         const rawItem = colItem ? String(r[colItem] || '').trim() : 'Light';
         const lowerItem = rawItem.toLowerCase();
         let kind = 'light';
-        if (lowerItem.includes('panel')) kind = 'panel';
+        if (lowerItem.includes('panel') || lowerItem.includes('transf') || lowerItem.includes('feeder') || lowerItem.includes('distribution')) kind = 'panel';
         else if (lowerItem.includes('double')) kind = 'double-decorative';
         else if (lowerItem.includes('single')) kind = 'single-decorative';
         else if (lowerItem.includes('pole')) kind = 'pole';
