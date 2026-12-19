@@ -1733,15 +1733,22 @@
       }
     };
 
-    function buildLegend() {
-      const items = [
-        { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
-        { svg: SVG_ICONS.lightWorking, label: 'Light', key: 'light' },
-        { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative', key: 'single-decorative' },
-        { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative', key: 'double-decorative' },
-        { svg: SVG_ICONS.lightFaulty, label: 'Not Working', key: 'faulty' },
-        { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole' }
-      ];
+    function buildLegend(selectedCity = '') {
+      const isNorthGuwahati = selectedCity === 'North-Guwahati';
+      const items = isNorthGuwahati
+        ? [
+            { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
+            { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative Light (90W)', key: 'single-decorative' },
+            { svg: SVG_ICONS.lightFaulty, label: 'Not Working', key: 'faulty' }
+          ]
+        : [
+            { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
+            { svg: SVG_ICONS.lightWorking, label: 'Light (90W)', key: 'light' },
+            { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative Light (90W)', key: 'single-decorative' },
+            { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative (120W)', key: 'double-decorative' },
+            { svg: SVG_ICONS.lightFaulty, label: 'Not Working', key: 'faulty' },
+            { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole' }
+          ];
       byId('customLegend').innerHTML = items.map(i => {
         const isAct = activeLegendFilter === i.key;
         return `<button type="button" class="legend-item ${isAct ? 'active' : ''}" data-legend-key="${i.key}" title="Click to filter & highlight all ${i.label}s" aria-pressed="${isAct}">
@@ -4427,6 +4434,7 @@
         }
       });
       byId('activeCityCountLabel').textContent = city || 'All 11 Cities';
+      buildLegend(city);
 
       // Update active visual state on legend buttons
       document.querySelectorAll('.legend-item[data-legend-key]').forEach(btn => {

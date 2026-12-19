@@ -108,7 +108,7 @@
     .legend-item{
       display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px;border-radius:8px;
       cursor:pointer;user-select:none;border:1.5px solid transparent;background:transparent;
-      font-family:inherit;font-size:11px;font-weight:600;color:#334155;text-align:left;
+      font-family:inherit;font-size:11px;font-weight:600;color:#334155;text-align:left;line-height:1.25;
       transition:background .15s, border-color .15s, box-shadow .15s, transform .12s;
     }
     .legend-item:hover{
@@ -1107,7 +1107,8 @@
     function buildLegend() {
       const items = [
         { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
-        { svg: SVG_ICONS.lightWorking, label: 'Light', key: 'light' }
+        { svg: SVG_ICONS.lightWorking, label: 'Light (90W)', key: 'light' },
+        { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative Light (90W)', key: 'single-decorative' }
       ];
       byId('customLegend').innerHTML = items.map(i => {
         const isAct = activeLegendFilter === i.key;

@@ -736,10 +736,11 @@
       border: 1.5px solid transparent;
       background: transparent;
       font-family: inherit;
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 650;
       color: #334155;
       text-align: left;
+      line-height: 1.25;
       transition: background .15s, border-color .15s, box-shadow .15s, transform .12s;
     }
     .legend-item:hover {
@@ -1886,17 +1887,23 @@
       }
     };
 
-    function buildLegend() {
-      const items = [
-        { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel' },
-        { svg: SVG_ICONS.lightWorking, label: 'Light', key: 'light' },
-        { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative', key: 'single-decorative' },
-        { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative (2x)', key: 'double-decorative' },
-        { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole' }
-      ];
+    function buildLegend(selectedCity = '') {
+      const isNorthGuwahati = selectedCity === 'North-Guwahati';
+      const items = isNorthGuwahati
+        ? [
+            { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel', title: 'Click to filter & highlight all Panels' },
+            { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative Light (90W)', key: 'single-decorative', title: 'Click to filter & highlight all Single Decorative Light (90W)' }
+          ]
+        : [
+            { svg: SVG_ICONS.panel, label: 'Panel', key: 'panel', title: 'Click to filter & highlight all Panels' },
+            { svg: SVG_ICONS.lightWorking, label: 'Light (90W)', key: 'light', title: 'Click to filter & highlight all Light (90W)' },
+            { svg: SVG_ICONS.singleDecorative, label: 'Single Decorative Light (90W)', key: 'single-decorative', title: 'Click to filter & highlight all Single Decorative Light (90W)' },
+            { svg: SVG_ICONS.doubleDecorative, label: 'Double Decorative (120W)', key: 'double-decorative', title: 'Click to filter & highlight all Double Decorative (120W · 2x lights)' },
+            { svg: SVG_ICONS.pole, label: 'Pole', key: 'pole', title: 'Click to filter & highlight all Poles' }
+          ];
       byId('customLegend').innerHTML = items.map(i => {
         const isAct = activeLegendFilter === i.key;
-        return `<button type="button" class="legend-item ${isAct ? 'active' : ''}" data-legend-key="${i.key}" title="Click to filter & highlight all ${i.label}s" aria-pressed="${isAct}">
+        return `<button type="button" class="legend-item ${isAct ? 'active' : ''}" data-legend-key="${i.key}" title="${i.title}" aria-pressed="${isAct}">
           <span class="legend-svg">${i.svg}</span>
           <span>${i.label}</span>
         </button>`;
@@ -4664,6 +4671,7 @@
         }
       });
       byId('activeCityCountLabel').textContent = city || 'All 11 Cities';
+      buildLegend(city);
 
       // Update active visual state on legend buttons
       document.querySelectorAll('.legend-item[data-legend-key]').forEach(btn => {
