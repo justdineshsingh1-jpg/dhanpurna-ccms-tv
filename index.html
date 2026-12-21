@@ -196,6 +196,18 @@
     .voice-status-badge.processing{background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
     .voice-status-badge.success{background:#dcfce7;color:#15803d;border:1px solid #bbf7d0}
     .voice-status-badge.error{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+    .voice-status-badge.offline{background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd}
+    .voice-offline-box{display:flex;gap:6px;margin:6px 0 8px;align-items:center}
+    .voice-offline-box.hidden{display:none}
+    .voice-offline-input{flex:1;min-width:0;height:34px;padding:0 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:12.5px;font-weight:500;color:#0f172a;background:#fff;outline:none}
+    .voice-offline-input:focus{border-color:#0284c7;box-shadow:0 0 0 2px rgba(2,132,199,.18)}
+    .voice-offline-run{height:34px;padding:0 12px;border:0;border-radius:8px;background:#0284c7;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+    .voice-offline-run:hover{background:#0369a1}
+    .voice-quick-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+    .voice-quick-chip{padding:4px 9px;border-radius:14px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:11px;font-weight:600;cursor:pointer;transition:all .15s}
+    .voice-quick-chip:hover{background:#e0f2fe;border-color:#0284c7;color:#0369a1}
+    .voice-quick-chip.cmd{background:#eff6ff;border-color:#bae6fd;color:#0369a1}
+    .voice-quick-chip.cmd:hover{background:#0284c7;border-color:#0284c7;color:#fff}
     .voice-search-btn.success{background:#16a34a!important;color:#fff!important;border-color:#15803d!important}
     .voice-search-btn.error{background:#dc2626!important;color:#fff!important;border-color:#b91c1c!important}
     .voice-answer-close{border:none;background:transparent;color:#94a3b8;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:4px}
@@ -528,12 +540,18 @@
                 <span id="voiceQueryHeard"></span>
               </div>
               <div class="voice-header-tools">
+                <button class="voice-tool-btn" id="voiceOfflineToggle" type="button" title="Open 100% Offline Local Command & Dictation Panel">📡 Offline</button>
                 <button class="voice-tool-btn" id="voiceMuteToggle" type="button" title="Voice Feedback: Enabled (Click to mute)">🔊</button>
                 <button class="voice-lang-pill" id="voiceLangToggle" type="button" title="Switch voice language / accent: English (India), Hindi, English (US)">🇮🇳 EN</button>
                 <button class="voice-answer-close" id="voiceAnswerClose" type="button" title="Close voice response">×</button>
               </div>
             </div>
             <div class="voice-answer-body" id="voiceAnswerText"></div>
+            <div class="voice-offline-box hidden" id="voiceOfflineBox">
+              <input type="text" class="voice-offline-input" id="offlineVoiceCmdInput" placeholder="Dictate (Win+H / keyboard mic) or type command offline..." autocomplete="off">
+              <button type="button" class="voice-offline-run" id="offlineVoiceRunBtn">Go</button>
+            </div>
+            <div class="voice-quick-chips" id="voiceQuickChips"></div>
             <div class="voice-answer-actions" id="voiceAnswerActions"></div>
           </div>
         </div>
@@ -3162,18 +3180,40 @@
       return best || processVoiceQuery(candidates[0]);
     }
 
-    function speakText(text) {
-      if (!voiceFeedbackEnabled || !('speechSynthesis' in window)) return;
+    function pickBestTtsVoiceGuwahati(voices, targetLang, preferLocal = false) {
+      if (!voices || !voices.length) return null;
+      const base = (targetLang || 'en-IN').split('-')[0].toLowerCase();
+      const pools = preferLocal ? [voices.filter(v => v.localService), voices] : [voices];
+      for (const pool of pools) {
+        if (!pool.length) continue;
+        const found = pool.find(v => v.lang.toLowerCase() === targetLang.toLowerCase())
+          || pool.find(v => v.lang.toLowerCase().startsWith(base))
+          || pool.find(v => v.lang === 'en-IN' || v.name.includes('India'))
+          || pool.find(v => v.lang.startsWith('en'))
+          || (preferLocal ? pool[0] : null);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function speakText(text, forceLocal = false) {
+      if (!voiceFeedbackEnabled || !('speechSynthesis' in window) || !text) return;
       try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
+        const targetLang = currentVoiceLang || 'en-IN';
+        utterance.lang = targetLang;
         utterance.rate = 1.0;
         utterance.pitch = 1.0;
-        const voices = window.speechSynthesis.getVoices();
-        const preferredVoice = voices.find(v => v.lang === 'en-IN' || v.name.includes('India'))
-          || voices.find(v => v.lang.startsWith('en'))
-          || voices[0];
+        const isOffline = forceLocal || (typeof navigator !== 'undefined' && navigator.onLine === false);
+        const voices = window.speechSynthesis.getVoices() || [];
+        const preferredVoice = pickBestTtsVoiceGuwahati(voices, targetLang, isOffline);
         if (preferredVoice) utterance.voice = preferredVoice;
+        if (!isOffline) {
+          utterance.onerror = () => {
+            if (!forceLocal) speakText(text, true);
+          };
+        }
         window.speechSynthesis.speak(utterance);
       } catch (e) {
         console.warn('Speech synthesis error:', e);
@@ -3216,15 +3256,44 @@
       }
     }
 
-    function showVoiceAnswer(badgeState, statusText, heardText, bodyHtml, actionButtonsHtml = '', autoDismiss = 14000, isWide = false) {
+    function renderGuwahatiQuickChips(show = false) {
+      const box = byId('voiceQuickChips');
+      if (!box) return;
+      if (!show) {
+        box.innerHTML = '';
+        return;
+      }
+      const cmds = [
+        { label: '📊 Panel Summary', cmd: 'Panel Summary', isCmd: true },
+        { label: '📈 Live Summary', cmd: 'Guwahati working percentage', isCmd: true },
+        { label: '🏆 Highest Lights Ward', cmd: 'Which ward has highest lights?', isCmd: true },
+        { label: '⚠️ Highest Faults Ward', cmd: 'Which ward has highest faulty lights?', isCmd: true },
+        { label: '✅ Zero Fault Wards', cmd: 'Which wards have zero faulty lights?', isCmd: true },
+        { label: '🛣️ Top Road', cmd: 'Top road by lights', isCmd: true },
+        { label: 'Ward 1', cmd: 'Ward 1' },
+        { label: 'Ward 11', cmd: 'Ward 11' },
+        { label: 'Ward 23', cmd: 'Ward 23' },
+        { label: 'Panel 45', cmd: 'Panel 45' },
+        { label: 'Panel 215', cmd: 'Panel 215' },
+        { label: '↻ Reset View', cmd: '__RESET_ALL__', isCmd: true }
+      ];
+      box.innerHTML = cmds.map(c =>
+        `<button type="button" class="voice-quick-chip${c.isCmd ? ' cmd' : ''}" data-quick-cmd="${esc(c.cmd)}">${esc(c.label)}</button>`
+      ).join('');
+    }
+
+    function showVoiceAnswer(badgeState, statusText, heardText, bodyHtml, actionButtonsHtml = '', autoDismiss = 14000, isWide = false, showOfflineInput = false, showQuickChips = false) {
       const card = byId('voiceAnswerCard');
       const queryHeard = byId('voiceQueryHeard');
       const bodyEl = byId('voiceAnswerText');
       const actionsEl = byId('voiceAnswerActions');
+      const offlineBox = byId('voiceOfflineBox');
       if (!card || !bodyEl) return;
 
       setVoiceVisualState(badgeState, statusText);
       card.classList.toggle('wide', !!isWide);
+      if (offlineBox) offlineBox.classList.toggle('hidden', !showOfflineInput);
+      renderGuwahatiQuickChips(showQuickChips);
       if (queryHeard) queryHeard.textContent = heardText ? ' "' + heardText + '"' : '';
       bodyEl.innerHTML = bodyHtml;
       if (actionsEl) actionsEl.innerHTML = actionButtonsHtml;
@@ -3239,6 +3308,51 @@
       }
     }
 
+    function runGuwahatiOfflineCommand(rawText) {
+      const query = String(rawText || '').trim();
+      if (!query) return;
+      if (query === '__RESET_ALL__') {
+        resetAllFilters(false);
+        applyFilters(true);
+        showVoiceAnswer('success', '✅ View Reset', '', 'Showing all Guwahati street lights and panels.', '', 5000, false, false, false);
+        speakText('Showing all Guwahati street lights.');
+        return;
+      }
+      const res = processVoiceQuery(query);
+      if (!res || res.type === 'not_found') {
+        byId('searchInput').value = query;
+        byId('clearSearch').style.display = 'block';
+        clearActiveCircuit(false);
+        applyFilters(true);
+        showVoiceAnswer('success', '🔍 Local Search', query, `Filtered map locally for "<strong>${esc(query)}</strong>" (<strong>${filteredList.length.toLocaleString()}</strong> matching assets).`, '', 9000, false, true, true);
+        speakText(`Showing ${filteredList.length} matching assets.`);
+        return;
+      }
+      executeGuwahatiQueryResult(res, query, true);
+    }
+
+    function openGuwahatiOfflineConsole(reason = '') {
+      const isOff = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const note = reason || (isOff
+        ? 'Internet / Cloud AI is offline — Guwahati Voice Mode is running 100% locally!'
+        : '100% Local Offline Mode (no internet or external AI needed).');
+      showVoiceAnswer(
+        'offline',
+        isOff ? '📡 Offline Voice (Local)' : '⚡ Local Voice & Commands',
+        '',
+        `<strong>${esc(note)}</strong><br><span style="font-size:11.5px;color:#475569;">Dictate via <b>Win+H</b> / keyboard mic below, type a command (e.g. <em>"Panel Summary"</em>, <em>"Ward 23"</em>, <em>"Panel 45"</em>), or tap any shortcut:</span>`,
+        '',
+        0,
+        false,
+        true,
+        true
+      );
+      const inp = byId('offlineVoiceCmdInput');
+      if (inp) {
+        setTimeout(() => { try { inp.focus(); } catch (_) {} }, 60);
+      }
+    }
+
     function initVoiceAssistant() {
       const voiceBtn = byId('voiceSearchBtn');
       const closeBtn = byId('voiceAnswerClose');
@@ -3247,12 +3361,50 @@
       const card = byId('voiceAnswerCard');
       if (!voiceBtn) return;
 
+      const quickBox = byId('voiceQuickChips');
+      if (quickBox) {
+        quickBox.addEventListener('click', e => {
+          const btn = e.target.closest('[data-quick-cmd]');
+          if (!btn) return;
+          runGuwahatiOfflineCommand(btn.dataset.quickCmd);
+        });
+      }
+      const offlineToggleBtn = byId('voiceOfflineToggle');
+      if (offlineToggleBtn) {
+        offlineToggleBtn.addEventListener('click', () => openGuwahatiOfflineConsole());
+      }
+      const offlineRunBtn = byId('offlineVoiceRunBtn');
+      const offlineInput = byId('offlineVoiceCmdInput');
+      if (offlineRunBtn && offlineInput) {
+        const execInput = () => {
+          const val = offlineInput.value.trim();
+          if (val) runGuwahatiOfflineCommand(val);
+        };
+        offlineRunBtn.addEventListener('click', execInput);
+        offlineInput.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            execInput();
+          }
+        });
+      }
+      window.addEventListener('offline', () => {
+        if (voiceBtn) voiceBtn.title = 'Offline Voice Mode (100% Local · Win+H / Quick Commands)';
+      });
+      window.addEventListener('online', () => {
+        if (voiceBtn) voiceBtn.title = 'Voice Search (Ctrl+Shift+V)';
+      });
+
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
       if (!SpeechRecognition) {
-        voiceBtn.title = 'Voice search requires Google Chrome or Microsoft Edge';
-        voiceBtn.addEventListener('click', () => {
-          showToast('🎤 Voice recognition requires Google Chrome or Microsoft Edge.');
+        voiceBtn.title = 'Offline Local Voice & Quick Commands (Browser Speech API unavailable)';
+        voiceBtn.addEventListener('click', () => openGuwahatiOfflineConsole('Browser speech recognition is unavailable here — using 100% Local Offline Console.'));
+        window.addEventListener('keydown', e => {
+          if (e.ctrlKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
+            e.preventDefault();
+            openGuwahatiOfflineConsole();
+          }
         });
         return;
       }
@@ -3315,6 +3467,7 @@
       let sessionCandidates = new Set();
       let liveTextSpoken = '';
       let voiceSilenceAutoStopTimer = null;
+      let triedLocalSpeech = false;
 
       function stopVoiceAndProcess() {
         clearTimeout(voiceSilenceAutoStopTimer);
@@ -3335,7 +3488,7 @@
         byId('searchInput').placeholder = 'Search city, panel, road or location…';
 
         if (!result || result.type === 'not_found') {
-          showVoiceAnswer('error', '❌ No Result', liveTextSpoken, 'No matching panel, road, ward or light found.<br><span style="font-size:11px;color:#64748b;">Try: "Panel P101", "Ward 12", "Gandhi Mandap Road", or "R Phase"</span>', '', 6000);
+          showVoiceAnswer('error', '❌ No Result', liveTextSpoken, 'No matching panel, road, ward or light found. Type below or tap a quick command:', '', 0, false, true, true);
           speakText('No matching panel, road, ward or light found.');
           return;
         }
@@ -3348,10 +3501,10 @@
         sessionCandidates.clear();
         liveTextSpoken = '';
         clearTimeout(voiceSilenceAutoStopTimer);
-        setVoiceVisualState('listening', '🔴 Listening...');
+        setVoiceVisualState('listening', triedLocalSpeech ? '📡 Listening (On-Device)...' : '🔴 Listening...');
         voiceBtn.title = 'Listening... Speak command now';
         byId('searchInput').placeholder = '🔴 Listening... (e.g. "Panel P101", "Ward 12", "Gandhi Mandap Road")';
-        showVoiceAnswer('listening', '🔴 Listening...', '', 'Speak your search command hands-free:<br>• <strong>Panel Search</strong>: <em>"Panel P101"</em> or <em>"Open Panel 45"</em><br>• <strong>Road Search</strong>: <em>"Gandhi Mandap Road"</em><br>• <strong>Ward Search</strong>: <em>"Ward 12"</em> or <em>"Show Ward 5"</em><br>• <strong>Phase Search</strong>: <em>"R Phase"</em> or <em>"Phase 1"</em><br>• <strong>Light Search</strong>: <em>"Light LT 24561"</em>', '', 0);
+        showVoiceAnswer('listening', triedLocalSpeech ? '📡 Listening (On-Device)...' : '🔴 Listening...', '', 'Speak your search command hands-free:<br>• <strong>Panel Search</strong>: <em>"Panel P101"</em> or <em>"Summary"</em><br>• <strong>Road Search</strong>: <em>"Gandhi Mandap Road"</em><br>• <strong>Ward Search</strong>: <em>"Ward 12"</em> or <em>"Show Ward 5"</em><br>• <strong>Phase Search</strong>: <em>"R Phase"</em> or <em>"Phase 1"</em>', '', 0, false, false, true);
       };
 
       recognition.onresult = event => {
@@ -3436,18 +3589,31 @@
             } catch (_) {}
           }
         }
+        if ((event.error === 'network' || event.error === 'service-not-allowed') && !triedLocalSpeech && ('processLocally' in recognition)) {
+          triedLocalSpeech = true;
+          try {
+            recognition.processLocally = true;
+            recognition.lang = currentVoiceLang || 'en-IN';
+            recognition.start();
+            return;
+          } catch (_) {}
+        }
         isListeningVoice = false;
         voiceBtn.title = 'Voice Search (Ctrl+Shift+V)';
         byId('searchInput').placeholder = 'Search city, panel, road or location…';
+        if (event.error === 'network' || event.error === 'service-not-allowed' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+          openGuwahatiOfflineConsole('Offline detected — browser cloud mic is unavailable, so 100% Local Offline Mode is active.');
+          speakText('Offline mode active. Tap a shortcut or type a command.');
+          return;
+        }
         if (event.error === 'not-allowed') {
-          showVoiceAnswer('error', '❌ Microphone Blocked', '', 'Microphone permission required. Please allow microphone access in your browser address bar.', '', 8000);
-          speakText('Microphone permission required.');
+          openGuwahatiOfflineConsole('Microphone permission blocked — use keyboard dictation (Win+H), type a command, or tap a shortcut:');
+          speakText('Microphone permission blocked. Use offline commands.');
         } else if (event.error === 'no-speech') {
-          showVoiceAnswer('error', '❌ No Speech Detected', '', 'Please try again. Click the mic or press Ctrl+Shift+V and speak your command.', '', 6000);
+          showVoiceAnswer('error', '❌ No Speech Detected', '', 'No voice detected. Speak again, dictate below, or tap a shortcut:', '', 0, false, true, true);
           speakText('Please try again.');
         } else {
-          showVoiceAnswer('error', '❌ Voice Error', '', 'Could not hear clearly (' + event.error + '). Please try again.', '', 6000);
-          speakText('Please try again.');
+          openGuwahatiOfflineConsole('Voice recognizer reported "' + event.error + '" — switched to 100% Local Offline Mode.');
         }
       };
 
@@ -3477,6 +3643,16 @@
             byId('searchInput').placeholder = 'Search city, panel, road or location…';
           }
         } else {
+          triedLocalSpeech = false;
+          const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+          if ('processLocally' in recognition) {
+            try { recognition.processLocally = isOfflineNow; } catch (_) {}
+          }
+          if (isOfflineNow && !('processLocally' in recognition)) {
+            openGuwahatiOfflineConsole('Device is offline — 100% Local Offline Voice Mode ready (no internet or AI needed).');
+            speakText('Offline voice mode ready.');
+            return;
+          }
           try {
             recognition.lang = currentVoiceLang;
             playMicTone('start');
@@ -3486,9 +3662,11 @@
             try {
               recognition.stop();
               setTimeout(() => {
-                try { recognition.start(); } catch (_) {}
+                try { recognition.start(); } catch (_) { openGuwahatiOfflineConsole(); }
               }, 150);
-            } catch (_) {}
+            } catch (_) {
+              openGuwahatiOfflineConsole();
+            }
           }
         }
       });

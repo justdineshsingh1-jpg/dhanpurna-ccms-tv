@@ -454,6 +454,77 @@
     .voice-status-badge.processing { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
     .voice-status-badge.success { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
     .voice-status-badge.error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .voice-status-badge.offline { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
+
+    .voice-offline-box {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      align-items: center;
+    }
+    .voice-offline-box.hidden { display: none; }
+    .voice-offline-input {
+      flex: 1;
+      min-width: 0;
+      height: 34px;
+      padding: 0 10px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #0f172a;
+      background: #fff;
+      outline: none;
+    }
+    .voice-offline-input:focus {
+      border-color: #0284c7;
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, .18);
+    }
+    .voice-offline-run {
+      height: 34px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .voice-offline-run:hover { background: #0369a1; }
+    .voice-quick-towns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .voice-quick-btn {
+      padding: 4px 9px;
+      border-radius: 14px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .voice-quick-btn:hover {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    .voice-quick-btn.cmd {
+      background: #eff6ff;
+      border-color: #bae6fd;
+      color: #0369a1;
+    }
+    .voice-quick-btn.cmd:hover {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #fff;
+    }
 
     .voice-tools {
       display: flex;
@@ -1320,13 +1391,19 @@
             <div class="voice-card-header">
               <span class="voice-status-badge idle" id="voiceStatusBadge">🎤 Idle</span>
               <div class="voice-tools">
+                <button class="voice-tool-btn" id="voiceOfflineToggle" type="button" title="Open 100% Offline Local Command & Dictation Panel">📡 Offline</button>
                 <button class="voice-tool-btn" id="voiceMuteToggle" type="button" title="Voice Feedback: Enabled (Click to mute)">🔊</button>
                 <button class="voice-tool-btn" id="voiceLangToggle" type="button" title="Switch Voice Language">🇮🇳 EN</button>
                 <button class="voice-close-btn" id="voiceCloseBtn" type="button" title="Close voice card">✕</button>
               </div>
             </div>
             <div class="voice-card-body" id="voiceAnswerBody">Click the microphone to search hands-free.</div>
+            <div class="voice-offline-box hidden" id="voiceOfflineBox">
+              <input type="text" class="voice-offline-input" id="offlineVoiceCmdInput" placeholder="Dictate (Win+H / keyboard mic) or type command offline..." autocomplete="off">
+              <button type="button" class="voice-offline-run" id="offlineVoiceRunBtn">Go</button>
+            </div>
             <div class="voice-subtext" id="voiceSubtext">Examples: "Show Nagaon", "Open Panel 5", "Dibrugarh lights", "Show faulty lights"</div>
+            <div class="voice-quick-towns" id="voiceQuickTowns"></div>
           </div>
         </div>
 
@@ -2963,7 +3040,24 @@
       } catch (_) {}
     }
 
-    function speakResponse(text, langOverride) {
+    function pickBestTtsVoice(voices, targetLang, preferLocal = false) {
+      if (!voices || !voices.length) return null;
+      const base = (targetLang || 'en-IN').split('-')[0].toLowerCase();
+      const pools = preferLocal ? [voices.filter(v => v.localService), voices] : [voices];
+      for (const pool of pools) {
+        if (!pool.length) continue;
+        const found = pool.find(v => v.lang.toLowerCase() === targetLang.toLowerCase())
+          || (base === 'as' ? pool.find(v => /as|bn/i.test(v.lang)) : null)
+          || pool.find(v => v.lang.toLowerCase().startsWith(base))
+          || pool.find(v => v.lang.toLowerCase() === 'en-in')
+          || pool.find(v => /^en/i.test(v.lang))
+          || (preferLocal ? pool[0] : null);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function speakResponse(text, langOverride, forceLocal = false) {
       if (voiceFeedbackMuted || !('speechSynthesis' in window) || !text) return;
       try {
         window.speechSynthesis.cancel();
@@ -2972,41 +3066,150 @@
         utterance.lang = targetLang;
         utterance.rate = 1.02;
         utterance.pitch = 1.0;
+        const isOffline = forceLocal || (typeof navigator !== 'undefined' && navigator.onLine === false);
         const voices = window.speechSynthesis.getVoices() || [];
-        const base = targetLang.split('-')[0].toLowerCase();
-        const matchVoice = voices.find(v => v.lang.toLowerCase() === targetLang.toLowerCase())
-          || (base === 'as' ? voices.find(v => /as|bn/i.test(v.lang)) : null)
-          || voices.find(v => v.lang.toLowerCase().startsWith(base))
-          || voices.find(v => v.lang.toLowerCase() === 'en-in');
+        const matchVoice = pickBestTtsVoice(voices, targetLang, isOffline);
         if (matchVoice) utterance.voice = matchVoice;
+        if (!isOffline) {
+          utterance.onerror = () => {
+            if (!forceLocal) speakResponse(text, langOverride, true);
+          };
+        }
         window.speechSynthesis.speak(utterance);
       } catch (_) {}
     }
 
-    function setVoiceCard(state, title, message = '', subtext = '') {
+    function renderVoiceQuickTowns(show = false) {
+      const box = byId('voiceQuickTowns');
+      if (!box) return;
+      if (!show) {
+        box.innerHTML = '';
+        return;
+      }
+      const quickCmds = [
+        { label: '📊 City Breakdown', cmd: 'City wise breakdown' },
+        { label: '🏆 Highest Lights', cmd: 'Which city has highest lights?' },
+        { label: '⚠️ Faulty Lights', cmd: 'Which city has highest faulty lights?' },
+        { label: '📈 Summary', cmd: 'Overall summary' },
+        { label: '↻ Reset All', cmd: '__RESET_ALL__' }
+      ];
+      const towns = [
+        'Dibrugarh', 'Silchar', 'Nagaon', 'Tinsukia', 'Tezpur', 'Golaghat',
+        'Nalbari', 'North-Guwahati', 'North Lakhimpur', 'Bongaigaon', 'Jorhat'
+      ];
+      box.innerHTML = quickCmds.map(c =>
+        `<button type="button" class="voice-quick-btn cmd" data-quick-town="${esc(c.cmd)}">${esc(c.label)}</button>`
+      ).join('') + towns.map(t =>
+        `<button type="button" class="voice-quick-btn" data-quick-town="${esc(t)}">${esc(t.replace('-', ' '))}</button>`
+      ).join('');
+    }
+
+    function setVoiceCard(state, title, message = '', subtext = '', showQuickTowns = false, showOfflineInput = false) {
       const card = byId('voiceCard');
       const badge = byId('voiceStatusBadge');
       const body = byId('voiceAnswerBody');
       const sub = byId('voiceSubtext');
       const btn = byId('voiceSearchBtn');
+      const offlineBox = byId('voiceOfflineBox');
 
       badge.className = `voice-status-badge ${state}`;
       badge.textContent = title;
-      btn.className = `voice-search-btn ${state}`;
+      btn.className = `voice-search-btn ${state === 'offline' ? 'idle' : state}`;
 
       if (state === 'idle') {
         card.classList.add('hidden');
+        if (offlineBox) offlineBox.classList.add('hidden');
+        renderVoiceQuickTowns(false);
         btn.title = 'Voice Search (Ctrl+Shift+V)';
       } else {
         card.classList.remove('hidden');
+        if (offlineBox) offlineBox.classList.toggle('hidden', !showOfflineInput);
         if (message !== undefined && message !== null) body.innerHTML = message;
         sub.textContent = subtext || '';
+        renderVoiceQuickTowns(showQuickTowns);
+      }
+    }
+
+    function runOfflineVoiceCommand(rawText) {
+      const query = String(rawText || '').trim();
+      if (!query) return;
+      if (query === '__RESET_ALL__') {
+        if (byId('resetBtn')) byId('resetBtn').click();
+        setVoiceCard('success', '✅ View Reset', 'Showing all 11 Assam cities on map.', '100% Local Offline Mode', false, false);
+        speakResponse('Showing all cities.');
+        return;
+      }
+      const res = processVoiceQueryCandidate(query);
+      if (!res || (res.type === 'general' && res.score <= 40)) {
+        byId('searchInput').value = query;
+        byId('clearSearch').style.display = 'flex';
+        clearActiveCircuit(false);
+        applyFilters(true);
+        playTone('success');
+        setVoiceCard('success', `🔍 ${query}`, `Filtered map locally for "<strong>${esc(query)}</strong>" (<strong>${filteredList.length.toLocaleString()}</strong> assets).`, 'Works 100% offline without AI', true, true);
+        speakResponse(`Showing ${filteredList.length} matching assets.`);
+        return;
+      }
+      executeVoiceResult(res);
+    }
+
+    function openOfflineVoiceConsole(reason = '') {
+      const isOff = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const note = reason || (isOff
+        ? 'Internet / Cloud AI is offline — Voice Mode is running 100% locally!'
+        : '100% Local Offline Mode (no internet or external AI needed).');
+      setVoiceCard(
+        'offline',
+        isOff ? '📡 Offline Voice (Local)' : '⚡ Local Voice & Commands',
+        `<strong>${esc(note)}</strong><br><span style="font-size:11.5px;color:#475569;">Speak via <b>Win+H</b> / keyboard mic into the box below, type a question, or tap any quick button:</span>`,
+        'Supports English, Hindi & Assamese · Works completely offline',
+        true,
+        true
+      );
+      const inp = byId('offlineVoiceCmdInput');
+      if (inp) {
+        setTimeout(() => { try { inp.focus(); } catch (_) {} }, 60);
       }
     }
 
     function setupVoiceSearch() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       const voiceBtn = byId('voiceSearchBtn');
+
+      const quickTownsBox = byId('voiceQuickTowns');
+      if (quickTownsBox) {
+        quickTownsBox.addEventListener('click', e => {
+          const btn = e.target.closest('[data-quick-town]');
+          if (!btn) return;
+          runOfflineVoiceCommand(btn.dataset.quickTown);
+        });
+      }
+
+      const offlineToggleBtn = byId('voiceOfflineToggle');
+      if (offlineToggleBtn) {
+        offlineToggleBtn.addEventListener('click', () => openOfflineVoiceConsole());
+      }
+      const offlineRunBtn = byId('offlineVoiceRunBtn');
+      const offlineInput = byId('offlineVoiceCmdInput');
+      if (offlineRunBtn && offlineInput) {
+        const execInput = () => {
+          const val = offlineInput.value.trim();
+          if (val) runOfflineVoiceCommand(val);
+        };
+        offlineRunBtn.addEventListener('click', execInput);
+        offlineInput.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            execInput();
+          }
+        });
+      }
+      window.addEventListener('offline', () => {
+        if (voiceBtn) voiceBtn.title = 'Offline Voice Mode (100% Local · Win+H / Quick Commands)';
+      });
+      window.addEventListener('online', () => {
+        if (voiceBtn) voiceBtn.title = 'Voice Search (English / Hindi / Assamese)';
+      });
 
       const muteBtn = byId('voiceMuteToggle');
       muteBtn.textContent = voiceFeedbackMuted ? '🔇' : '🔊';
@@ -3040,8 +3243,14 @@
       });
 
       if (!SpeechRecognition) {
-        voiceBtn.title = 'Web Speech Recognition not supported in this browser';
-        voiceBtn.style.opacity = '0.5';
+        voiceBtn.title = 'Offline Local Voice & Quick Commands (Browser Speech API unavailable)';
+        voiceBtn.addEventListener('click', () => openOfflineVoiceConsole('Browser speech recognition is unavailable here — using 100% Local Offline Console.'));
+        document.addEventListener('keydown', e => {
+          if (e.ctrlKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
+            e.preventDefault();
+            openOfflineVoiceConsole();
+          }
+        });
         return;
       }
 
@@ -3050,6 +3259,7 @@
       recognition.interimResults = true;
       recognition.maxAlternatives = 10;
       let activeRecognitionLang = currentVoiceLang;
+      let triedLocalSpeech = false;
 
       function stopAndProcessCandidates() {
         clearTimeout(silenceTimer);
@@ -3063,9 +3273,9 @@
         if (liveTextSpoken && !candidates.includes(liveTextSpoken)) candidates.unshift(liveTextSpoken);
 
         const result = evaluateBestVoiceCandidate(candidates);
-        if (!result || result.score === 0) {
+        if (!result || result.score === 0 || (result.type === 'general' && result.score <= 40)) {
           playTone('error');
-          setVoiceCard('error', '❌ Not Found', `No matching city, panel, or road found for "<em>${esc(liveTextSpoken)}</em>".`, 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar"');
+          setVoiceCard('error', '❌ Not Found', `No matching city, panel, or road found for "<em>${esc(liveTextSpoken)}</em>". Tap below or type a command:`, 'Supports English, Hindi & Assamese · 100% Local', true, true);
           speakResponse('No matching city, panel or road found.');
           return;
         }
@@ -3078,7 +3288,7 @@
         sessionCandidates.clear();
         liveTextSpoken = '';
         playTone('start');
-        setVoiceCard('listening', '🔴 Listening...', 'Speak any city, panel or question (English / हिंदी / অসমীয়া):', 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar", "डिब्रूगढ़", "তেজপুৰ"');
+        setVoiceCard('listening', triedLocalSpeech ? '📡 Listening (On-Device)...' : '🔴 Listening...', 'Speak any city, panel or question (English / हिंदी / অসমীয়া):', 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar"', true, false);
       };
 
       recognition.onresult = event => {
@@ -3099,7 +3309,7 @@
         if (liveTextSpoken) {
           byId('searchInput').value = liveTextSpoken;
           byId('clearSearch').style.display = 'flex';
-          setVoiceCard('listening', '🎙️ Hearing you...', `<em>"${esc(liveTextSpoken)}"</em>`, 'Processing location…');
+          setVoiceCard('listening', '🎙️ Hearing you...', `<em>"${esc(liveTextSpoken)}"</em>`, 'Processing location…', true, false);
         }
 
         clearTimeout(silenceTimer);
@@ -3132,16 +3342,32 @@
           }
         }
 
+        if ((event.error === 'network' || event.error === 'service-not-allowed') && !triedLocalSpeech && ('processLocally' in recognition)) {
+          triedLocalSpeech = true;
+          try {
+            recognition.processLocally = true;
+            recognition.lang = activeRecognitionLang || 'en-IN';
+            recognition.start();
+            return;
+          } catch (_) {}
+        }
+
         isListening = false;
+        if (event.error === 'network' || event.error === 'service-not-allowed' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+          openOfflineVoiceConsole('Offline detected — browser cloud mic is unavailable, so 100% Local Offline Mode is active.');
+          speakResponse('Offline mode active. Tap a city or type a command.');
+          return;
+        }
+
         playTone('error');
         if (event.error === 'not-allowed') {
-          setVoiceCard('error', '❌ Error', 'Microphone permission required. Please allow microphone access in your browser address bar.', '');
-          speakResponse('Microphone permission required.');
+          openOfflineVoiceConsole('Microphone permission blocked — use keyboard dictation (Win+H), type a command, or tap below:');
+          speakResponse('Microphone permission blocked. Use offline commands.');
         } else if (event.error === 'no-speech') {
-          setVoiceCard('error', '❌ Please try again', 'No voice detected. Please click the mic and speak clearly.', '');
+          setVoiceCard('error', '❌ No Voice Heard', 'Did not catch audio. Click mic to speak, dictate below, or tap a town:', '100% Offline commands ready', true, true);
           speakResponse('Please try again.');
         } else {
-          setVoiceCard('error', '❌ Error', `Voice error: ${event.error}`, 'Please click mic to try again.');
+          openOfflineVoiceConsole(`Voice recognizer reported "${event.error}" — switched to 100% Local Offline Mode.`);
         }
       };
 
@@ -3165,6 +3391,16 @@
             setVoiceCard('idle', '🎤 Idle');
           }
         } else {
+          triedLocalSpeech = false;
+          const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+          if ('processLocally' in recognition) {
+            try { recognition.processLocally = isOfflineNow; } catch (_) {}
+          }
+          if (isOfflineNow && !('processLocally' in recognition)) {
+            openOfflineVoiceConsole('Device is offline — 100% Local Offline Voice Mode ready (no internet or AI needed).');
+            speakResponse('Offline voice mode ready.');
+            return;
+          }
           try {
             // If user selected Assamese (as-IN) and browser prefers bn-IN/as-IN, start with currentVoiceLang
             activeRecognitionLang = currentVoiceLang;
@@ -3174,8 +3410,12 @@
             console.warn('Voice start:', e);
             try {
               recognition.stop();
-              setTimeout(() => { try { recognition.start(); } catch (_) {} }, 150);
-            } catch (_) {}
+              setTimeout(() => {
+                try { recognition.start(); } catch (_) { openOfflineVoiceConsole(); }
+              }, 150);
+            } catch (_) {
+              openOfflineVoiceConsole();
+            }
           }
         }
       }
@@ -3216,7 +3456,7 @@
 
     function isAnalyticalQuestion(lower) {
       if (!lower) return false;
-      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|city[\s-]?wise|each city|per panel|average|avg|load|overload|overloaded|surveyor|photo|audit|executive|sabse|kis city|kis shahar|kitne|kitna|kaun)\b/i.test(lower)
+      return /\b(?:which|what|who|how many|how much|top|most|highest|maximum|max|largest|biggest|longest|lowest|minimum|min|least|fewest|smallest|total|count|all\s+cities|single\s+decorative|double\s+decorative|decorative\s+lights|decorative|panel\s+summary|zero|no faulty|100%|best|worst|rank|ranking|compare|summary|report|overview|percentage|percent|uptime|breakdown|city[\s-]?wise|each city|per panel|average|avg|load|overload|overloaded|surveyor|photo|audit|executive|sabse|kis city|kis shahar|kitne|kitna|kaun)\b/i.test(lower)
         || /\?$/.test(lower);
     }
 
