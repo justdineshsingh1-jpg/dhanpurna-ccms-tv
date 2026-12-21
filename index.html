@@ -806,9 +806,9 @@
       const s = normalizeIndicDigits(text).toLowerCase().trim();
 
       // Explicit pattern: "ward 11", "ward no 11", "ward no. 11", "ward number 11", "वार्ड 11", "ৱাৰ্ড ১১"
-      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
+      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
       // Reverse pattern: "11 ward", "11 no ward", "11 number ward", "11 नं वार्ड"
-      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i;
+      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt)/i;
 
       const m = s.match(wardPattern) || s.match(numFirstPattern);
       if (m) {
@@ -817,11 +817,16 @@
       }
 
       // Word-based number check e.g. "ward gyarah", "वार्ड ग्यारह", "ৱাৰ্ড এঘাৰ", "ward egaro", "ward one", "ward no one"
-      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i.test(s);
+      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt)/i.test(s);
       if (isWard) {
         const cleanS = s
-          .replace(/(?:ward|वार्ड|ৱাৰ্ড|waad|word)/gi, ' ')
+          .replace(/(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt)/gi, ' ')
           .replace(/(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)/gi, ' ')
+          .replace(/\bwon\b/g, 'one')
+          .replace(/\b(?:to|too)\b/g, 'two')
+          .replace(/\btree\b/g, 'three')
+          .replace(/\b(?:for|fore)\b/g, 'four')
+          .replace(/\bate\b/g, 'eight')
           .trim();
 
         const dMatch = cleanS.match(/\b(\d+)\b/);
@@ -837,6 +842,10 @@
             const val = MULTILINGUAL_NUMBERS[phrase];
             if (val >= 1 && val <= 60) return val;
           }
+        }
+        if (typeof parseNumberInText === 'function') {
+          const seqNum = parseNumberInText(cleanS);
+          if (seqNum !== null && seqNum >= 1 && seqNum <= 60) return seqNum;
         }
         for (const t of tokens) {
           if (MULTILINGUAL_NUMBERS[t] !== undefined) {
@@ -2125,38 +2134,70 @@
     }
 
     const PHONETIC_REPLACEMENTS = [
-      // Common acoustic / phonetic misrecognitions for 'panel'
-      [/\b(?:penal|panal|pannel|pennel|channel|candle|canal|banner|flannel|fannel|pnl)\b/gi, 'panel'],
-      // Ward misrecognitions (e.g. "word 12", "board 12", "war 12", "what 12", "bird 12")
-      [/\b(?:word|board|war|what|bird|wad|wourd|warr)\b(?=\s*(?:no\.?|number)?\s*(?:\d+|[a-z]+))/gi, 'ward'],
+      // Common acoustic / phonetic misrecognitions for 'panel' across accents
+      [/\b(?:penal|panal|pannel|pennel|channel|candle|canal|banner|flannel|fannel|fennel|final|pandel|paddle|tunnel|panner|bannel|pinel|pnl)\b/gi, 'panel'],
+      // Ward misrecognitions (e.g. "word 12", "board 12", "war 12", "what 12", "world 12", "bird 12", "watt 12", "lord 12")
+      [/\b(?:word|board|war|what|bird|wad|wourd|warr|world|watt|award|lord)\b(?=\s*(?:no\.?|number)?\s*(?:\d+|[a-z]+))/gi, 'ward'],
+      // Contextual spoken number homophones after panel / ward / phase / number
+      [/(\b(?:panel|ward|phase|no|number)\s+(?:no\.?|number\s+)?)\bwon\b/gi, '$1one'],
+      [/(\b(?:panel|ward|phase|no|number)\s+(?:no\.?|number\s+)?)\b(?:to|too)\b/gi, '$1two'],
+      [/(\b(?:panel|ward|phase|no|number)\s+(?:no\.?|number\s+)?)\btree\b/gi, '$1three'],
+      [/(\b(?:panel|ward|no|number)\s+(?:no\.?|number\s+)?)\b(?:for|fore)\b/gi, '$1four'],
+      [/(\b(?:panel|ward|no|number)\s+(?:no\.?|number\s+)?)\bate\b/gi, '$1eight'],
       // Phase misrecognitions (e.g. "face 1", "faze 2", "fees 3")
       [/\b(?:faze|faiz|face|fase|fees|place)\b(?=\s*(?:1|2|3|one|two|three|r|y|b|red|yellow|blue))/gi, 'phase'],
       // Faulty / not working / off lights
       [/\b(?:kharab|bandh|defective|dead|off|damaged|problem\s+wali)\s*(?:light|lights|battiyan|batti)?\b/gi, 'faulty lights'],
-      // Guwahati & Assam localities, roads and landmarks
-      [/\b(?:sadgaon|satgao|satgaun|sat cow|sat gram|sat gaon|shadgaon|shotgun)\b/gi, 'satgaon'],
-      [/\b(?:shankar dev|shankardev|shankar|sankardeva|sonkordev|shankar dey|mahanta)\b/gi, 'sankardev'],
-      [/\b(?:bhashkar nagar|vaskar nagar|basker nagar|baskar nagar)\b/gi, 'bhaskar nagar'],
-      [/\b(?:deshpur|this pur|dis poor|dishpur)\b/gi, 'dispur'],
-      [/\b(?:bell tola|baltola|beltala)\b/gi, 'beltola'],
-      [/\b(?:punjab bari|punjabari|panja bari|panjabadi)\b/gi, 'panjabari'],
-      [/\b(?:beta para|bheta para|bhetapada)\b/gi, 'bhetapara'],
-      [/\b(?:mali gaon|maligaun)\b/gi, 'maligaon'],
-      [/\b(?:kahili para)\b/gi, 'kahilipara'],
-      [/\b(?:hati gaon|hati gaun)\b/gi, 'hatigaon'],
-      [/\b(?:lal ganesh)\b/gi, 'lalganesh'],
-      [/\b(?:g s road|g\.s\. road|gsroad)\b/gi, 'gs road'],
-      [/\b(?:a t road|a\.t\. road|atroad)\b/gi, 'at road'],
-      [/\b(?:r g baruah|r\.g\. baruah|rgbaruah)\b/gi, 'rg baruah'],
+      // Guwahati & Assam localities, roads and landmarks (acoustic ASR variants)
+      [/\b(?:sadgaon|satgao|satgaun|sat cow|sat gram|sat gaon|shadgaon|shotgun|satgoan|satgun)\b/gi, 'satgaon'],
+      [/\b(?:shankar dev|shankardev|shankar|sankardeva|sonkordev|shankar dey|mahanta|sankardev)\b/gi, 'sankardev'],
+      [/\b(?:bhashkar nagar|vaskar nagar|basker nagar|baskar nagar|bhaskar)\b/gi, 'bhaskar nagar'],
+      [/\b(?:deshpur|this pur|dis poor|dishpur|dispu)\b/gi, 'dispur'],
+      [/\b(?:bell tola|baltola|beltala|bail tola|bel tola)\b/gi, 'beltola'],
+      [/\b(?:punjab bari|punjabari|panja bari|panjabadi|panzabari)\b/gi, 'panjabari'],
+      [/\b(?:beta para|bheta para|bhetapada|vetapara|bhetapra)\b/gi, 'bhetapara'],
+      [/\b(?:mali gaon|maligaun|mali gown|maligoan)\b/gi, 'maligaon'],
+      [/\b(?:kahili para|kahilipada|kailipara)\b/gi, 'kahilipara'],
+      [/\b(?:hati gaon|hati gaun|hati gown|hathi gaon|hatigoan)\b/gi, 'hatigaon'],
+      [/\b(?:lal ganesh|lalganes|laal ganesh)\b/gi, 'lalganesh'],
+      [/\b(?:ganesh guri|ganeshgudi|ganesh gori|ganesguri)\b/gi, 'ganeshguri'],
+      [/\b(?:bhanga garh|bhangagar|vhangagarh|bhangagor|bhangagadh)\b/gi, 'bhangagarh'],
+      [/\b(?:lachit nagar|lashit nagar|lachitnogor)\b/gi, 'lachit nagar'],
+      [/\b(?:silpukhuri|shilpukhuri|shil pukhuri|sil pukhuri|shilpokhori)\b/gi, 'silpukhuri'],
+      [/\b(?:uzan bazar|uzan bazaar|ujan bazar|ujan bazaar)\b/gi, 'uzan bazar'],
+      [/\b(?:pan bazar|paan bazar|pan bazaar)\b/gi, 'pan bazar'],
+      [/\b(?:bharalumukh|bharalu mukh|varalumukh)\b/gi, 'bharalumukh'],
+      [/\b(?:birubari|biroobari|biru bari)\b/gi, 'birubari'],
+      [/\b(?:rehabari|reha bari|rihabari)\b/gi, 'rehabari'],
+      [/\b(?:chatribari|chatri bari|chhatribari)\b/gi, 'chatribari'],
+      [/\b(?:geeta nagar|gita nagar|gitanagar)\b/gi, 'geetanagar'],
+      [/\b(?:noonmati|nunmati|noon mati|nun mati)\b/gi, 'noonmati'],
+      [/\b(?:narangi|narengi|narangi tiniali)\b/gi, 'narangi'],
+      [/\b(?:basistha|basista|bashistha|basishtha)\b/gi, 'basistha'],
+      [/\b(?:datalpara|datialpara|dotalpara|dotolpara)\b/gi, 'datalpara'],
+      [/\b(?:lokhra|lokhara|lokhra road|lokhra chariali)\b/gi, 'lokhra'],
+      [/\b(?:ulubari|ulu bari|olubari)\b/gi, 'ulubari'],
+      [/\b(?:santipur|shantipur|santi pur)\b/gi, 'santipur'],
+      [/\b(?:hengrabari|hengra bari|hangrabari)\b/gi, 'hengrabari'],
+      [/\b(?:rukminigaon|rukmini gaon|rukmini nagar)\b/gi, 'rukminigaon'],
+      [/\b(?:bamunimaidan|bamuni maidan|bamunimaidam)\b/gi, 'bamunimaidan'],
+      [/\b(?:adabari|ada bari|adabadi)\b/gi, 'adabari'],
+      [/\b(?:gotanagar|gota nagar)\b/gi, 'gotanagar'],
+      [/\b(?:athgaon|ath gaon|athgoan)\b/gi, 'athgaon'],
+      [/\b(?:fatasil|fatahsil|fata sil)\b/gi, 'fatasil'],
+      [/\b(?:g s road|g\.s\. road|gsroad|jee yes road)\b/gi, 'gs road'],
+      [/\b(?:a t road|a\.t\. road|atroad|80 road|eighty road)\b/gi, 'at road'],
+      [/\b(?:r g baruah|r\.g\. baruah|rgbaruah|rg boruah)\b/gi, 'rg baruah'],
+      [/\b(?:m g road|m\.g\. road|mgroad)\b/gi, 'mg road'],
       [/\b(?:v i p road|v\.i\.p\. road|viproad)\b/gi, 'vip road'],
-      [/\b(?:ju road|zu road|zoo-road)\b/gi, 'zoo road'],
-      [/\b(?:six mile|6 mile|sixmile)\b/gi, 'six mile'],
+      [/\b(?:ju road|zu road|zoo-road|joo road)\b/gi, 'zoo road'],
+      [/\b(?:six mile|6 mile|sixmile|6mile)\b/gi, 'six mile'],
       [/\b(?:khanapara|khana para)\b/gi, 'khanapara'],
-      [/\b(?:fancy bazar|fency bazar|phansi bazar)\b/gi, 'fancy bazar'],
-      [/\b(?:paltan bazar|palton bazar)\b/gi, 'paltan bazar'],
-      [/\b(?:chandmari|chand mari)\b/gi, 'chandmari'],
-      [/\b(?:jalukbari|jaluk bari)\b/gi, 'jalukbari'],
-      [/\b(?:borjhar|bor jhar)\b/gi, 'borjhar'],
+      [/\b(?:fancy bazar|fency bazar|phansi bazar|fancy bazaar)\b/gi, 'fancy bazar'],
+      [/\b(?:paltan bazar|palton bazar|paltan bazaar)\b/gi, 'paltan bazar'],
+      [/\b(?:chandmari|chand mari|chanmari)\b/gi, 'chandmari'],
+      [/\b(?:jalukbari|jaluk bari|jalookbari)\b/gi, 'jalukbari'],
+      [/\b(?:borjhar|bor jhar|barjhar)\b/gi, 'borjhar'],
       // Spoken Hindi / Hinglish / Devanagari & Assamese phrasing
       [/(?:पैनल|পেনেল)/gi, ' panel '],
       [/(?:दिखाओ|दिखाइए|बताओ|खोलो|দেখাও|দেখুৱাওক|চাওক)/gi, ' show '],
@@ -2180,6 +2221,29 @@
       [/\bkul\s+(?:light|lights|battiyan)\b/gi, 'total lights'],
       [/\bsab\s+(?:light|lights|battiyan)\b/gi, 'all lights']
     ];
+
+    function phoneticSkeleton(str) {
+      return String(str || '').toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/bh/g, 'b')
+        .replace(/ph/g, 'f')
+        .replace(/th/g, 't')
+        .replace(/dh/g, 'd')
+        .replace(/gh/g, 'g')
+        .replace(/kh/g, 'k')
+        .replace(/sh/g, 's')
+        .replace(/ch/g, 'c')
+        .replace(/jh/g, 'j')
+        .replace(/[vw]/g, 'b')
+        .replace(/z/g, 'j')
+        .replace(/q/g, 'k')
+        .replace(/aa+/g, 'a')
+        .replace(/(?:ee|ii|ea)+/g, 'i')
+        .replace(/(?:oo|uu)+/g, 'u')
+        .replace(/([a-z])\1+/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
 
     function normalizePhonetics(text) {
       let s = (text || '').toLowerCase();
@@ -2215,7 +2279,7 @@
     };
 
     const DIGIT_WORDS = {
-      'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4',
+      'zero': '0', 'o': '0', 'oh': '0', 'one': '1', 'won': '1', 'two': '2', 'three': '3', 'four': '4',
       'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9',
       'ek': '1', 'do': '2', 'teen': '3', 'chaar': '4', 'char': '4',
       'paanch': '5', 'panch': '5', 'chhah': '6', 'che': '6', 'saat': '7',
@@ -2927,14 +2991,18 @@
       }
 
       // 6. Panel query: "Panel 80", "Panel 8 0", "Panel P101", "Open Panel 45", "45 number panel", "P45", "215"
+      // Prevent road/locality phrases containing numbers ("Six Mile", "Bye Lane 4", "2nd Mile") from falsely hijacking to a Panel!
       const parsedNum = parseNumberInText(lower);
-      const isPanelIntent = !isWardIntent && (
-        /\b(?:panel|ccms)\b/i.test(lower)
+      const hasRoadOrLocalityCue = /\b(?:mile|lane|bylane|bye\s*lane|road|rd|path|street|st|nagar|para|gaon|bazar|bazaar|chowk|tiniali|chariali|bridge|mandir|masjid|temple|hospital|school|college|park|ward|phase|light|lt)\b/i.test(lower);
+      const isExplicitPanelPhrase = /\b(?:panel|ccms)\b/i.test(lower)
         || /\bp\s*[-–—:]?\s*\d+/i.test(lower)
-        || /^\s*p\d+\s*$/i.test(stripped)
-        || (/\b(?:number|no)\b/i.test(lower) && !/\b(?:ward|phase|light|road)\b/i.test(lower))
-        || (parsedNum !== null && panelByNumMap.has(parsedNum))
-        || panelByNumMap.has(parseInt(stripped.replace(/\s+/g, ''), 10))
+        || /^\s*p\d+\s*$/i.test(stripped);
+      const leftoverText = stripped.replace(/\b(?:panel|ccms|number|no|num|open|show|locate|find|search|go|to)\b/gi, ' ').replace(/[\d\s\-–—:#.]+/g, ' ').trim();
+      const isPurePanelNumber = parsedNum !== null && panelByNumMap.has(parsedNum) && !hasRoadOrLocalityCue && leftoverText === '';
+      const isPanelIntent = !isWardIntent && (
+        isExplicitPanelPhrase
+        || (/\b(?:number|no)\b/i.test(lower) && !hasRoadOrLocalityCue && parsedNum !== null)
+        || isPurePanelNumber
       );
 
       if (isPanelIntent || (!isWardIntent && panelsByName.has(stripped))) {
@@ -3016,11 +3084,15 @@
         .replace(/[?.!]+$/, '')
         .trim();
 
-      if (!isWardIntent && cleaned.length >= 3) {
+      const VOICE_ROAD_STOPWORDS = new Set(['road', 'rd', 'path', 'lane', 'bylane', 'byelane', 'bye', 'main', 'street', 'st', 'near', 'opp', 'opposite', 'front', 'in', 'at', 'on', 'of', 'the', 'guwahati', 'show', 'open', 'find', 'search', 'lights', 'light', 'area', 'ward', 'panel', 'no', 'number']);
+      const cRawTokens = cleaned.replace(/[^a-z0-9\s]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const hasMeaningfulRoadQuery = cRawTokens.some(t => t.length >= 2 && !VOICE_ROAD_STOPWORDS.has(t));
+
+      if (!isWardIntent && cleaned.length >= 3 && hasMeaningfulRoadQuery) {
         // Road exact substring match
         const exactRoad = searchCatalog.roads.find(r => {
           const rLower = r.label.toLowerCase();
-          return rLower === cleaned || rLower.includes(cleaned);
+          return rLower === cleaned || (cleaned.length >= 4 && rLower.includes(cleaned));
         });
         if (exactRoad) {
           return {
@@ -3060,41 +3132,56 @@
           }
         }
 
-        // Fuzzy / Sound-alike Road Match using Levenshtein & Token Similarity
-        let bestRoad = null;
-        let bestSim = 0;
-        for (let i = 0; i < searchCatalog.roads.length; i++) {
-          const r = searchCatalog.roads[i];
-          const rTokens = r.label.toLowerCase().split(/\s+/);
-          const cTokens = cleaned.split(/\s+/);
-          let sumScore = 0;
-          for (const ct of cTokens) {
-            let maxT = 0;
-            for (const rt of rTokens) {
-              const sim = calcStringSimilarity(ct, rt);
-              if (sim > maxT) maxT = sim;
+        // Fuzzy / Phonetic Sound-alike Road Match (prevents generic single words like "road" from false-matching)
+        const cAllTokens = cleaned.split(/[, ]+/).filter(t => t.length >= 2);
+        const cKeyTokens = cAllTokens.filter(t => t.length >= 3 && !VOICE_ROAD_STOPWORDS.has(t));
+        const activeQueryTokens = cKeyTokens.length > 0 ? cKeyTokens : cAllTokens;
+
+        if (activeQueryTokens.length > 0 && !(activeQueryTokens.length === 1 && VOICE_ROAD_STOPWORDS.has(activeQueryTokens[0]))) {
+          let bestRoad = null;
+          let bestSim = 0;
+          const cleanSkel = phoneticSkeleton(cleaned);
+          for (let i = 0; i < searchCatalog.roads.length; i++) {
+            const r = searchCatalog.roads[i];
+            const rLabelLower = r.label.toLowerCase();
+            if (cleanSkel.length >= 4 && phoneticSkeleton(rLabelLower).includes(cleanSkel)) {
+              bestRoad = r;
+              bestSim = 0.96;
+              break;
             }
-            sumScore += maxT;
+            const rTokens = rLabelLower.split(/[, ]+/).filter(t => t.length >= 2);
+            let sumScore = 0;
+            for (const ct of activeQueryTokens) {
+              const ctSkel = phoneticSkeleton(ct);
+              let maxT = 0;
+              for (const rt of rTokens) {
+                const rawSim = calcStringSimilarity(ct, rt);
+                const skelSim = (ctSkel && ctSkel.length >= 3) ? calcStringSimilarity(ctSkel, phoneticSkeleton(rt)) : 0;
+                const s = Math.max(rawSim, skelSim * 0.97);
+                if (s > maxT) maxT = s;
+              }
+              sumScore += maxT;
+            }
+            const avgScore = sumScore / activeQueryTokens.length;
+            if (avgScore > bestSim) {
+              bestSim = avgScore;
+              bestRoad = r;
+            }
           }
-          const avgScore = sumScore / cTokens.length;
-          if (avgScore > bestSim) {
-            bestSim = avgScore;
-            bestRoad = r;
+          if (bestRoad && bestSim >= 0.76) {
+            return {
+              type: 'road',
+              rawQuery: query,
+              score: 88,
+              title: bestRoad.label,
+              roadLabel: bestRoad.label,
+              count: bestRoad.count,
+              speech: bestRoad.label + ' located. ' + bestRoad.count + ' lights connected.',
+              answer: '🛣️ <strong>' + bestRoad.label + '</strong>: <strong>' + bestRoad.count + '</strong> lights connected.',
+              action: 'filter_road',
+              searchTerm: bestRoad.label
+            };
           }
-        }
-        if (bestRoad && bestSim >= 0.72) {
-          return {
-            type: 'road',
-            rawQuery: query,
-            score: 88,
-            title: bestRoad.label,
-            roadLabel: bestRoad.label,
-            count: bestRoad.count,
-            speech: bestRoad.label + ' located. ' + bestRoad.count + ' lights connected.',
-            answer: '🛣️ <strong>' + bestRoad.label + '</strong>: <strong>' + bestRoad.count + '</strong> lights connected.',
-            action: 'filter_road',
-            searchTerm: bestRoad.label
-          };
         }
 
         // Area / Multi-point Location Match across allRecords
@@ -3155,23 +3242,42 @@
 
     function evaluateBestVoiceCandidate(candidates) {
       if (!candidates || candidates.length === 0) return null;
-      let best = null;
-      for (const cand of candidates) {
-        const text = (cand || '').trim();
-        if (!text) continue;
-        const res = processVoiceQuery(text);
-        if (!res) continue;
+      const evaluated = [];
+      const consensusCount = new Map();
 
-        if (!best) {
+      for (const rawCand of candidates) {
+        const text = (rawCand || '').trim();
+        if (!text) continue;
+        const variants = [text];
+        const phon = normalizePhonetics(text);
+        if (phon && phon !== text.toLowerCase()) variants.push(phon);
+
+        let localBest = null;
+        for (const v of variants) {
+          const res = processVoiceQuery(v);
+          if (!res || res.type === 'not_found') continue;
+          if (!localBest || res.score > localBest.score) localBest = res;
+        }
+        if (!localBest) continue;
+
+        const entityKey = `${localBest.type}:${localBest.panelKey || localBest.ward || localBest.roadLabel || localBest.title}`;
+        consensusCount.set(entityKey, (consensusCount.get(entityKey) || 0) + 1);
+        evaluated.push({ res: localBest, entityKey });
+      }
+
+      if (evaluated.length === 0) return processVoiceQuery(candidates[0]);
+
+      let best = null;
+      let bestWeighted = -Infinity;
+      for (const { res, entityKey } of evaluated) {
+        // Multi-alternative consensus boost helps disambiguate speaker accents
+        const weighted = res.score + Math.min((consensusCount.get(entityKey) || 1) - 1, 4) * 3;
+        if (!best || weighted > bestWeighted) {
           best = res;
-        } else if (res.score > best.score) {
-          best = res;
-        } else if (res.score === best.score) {
-          // If both candidates matched a panel, prefer the more specific/higher panel number (e.g. Panel 80 vs 8, 101 vs 1)
-          if (res.type === 'panel' && best.type === 'panel') {
-            if ((res.panelNum || 0) > (best.panelNum || 0)) {
-              best = res;
-            }
+          bestWeighted = weighted;
+        } else if (weighted === bestWeighted) {
+          if (res.type === 'panel' && best.type === 'panel' && (res.panelNum || 0) > (best.panelNum || 0)) {
+            best = res;
           } else if ((res.title || '').length > (best.title || '').length) {
             best = res;
           }
@@ -3464,10 +3570,24 @@
       recognition.maxAlternatives = 10;
       recognition.lang = currentVoiceLang;
 
-      let sessionCandidates = new Set();
+      let finalCandidates = new Set();
+      let latestInterimCandidates = [];
       let liveTextSpoken = '';
       let voiceSilenceAutoStopTimer = null;
       let triedLocalSpeech = false;
+
+      function collectAllCandidates() {
+        const list = Array.from(finalCandidates);
+        if (list.length === 0) {
+          for (const c of latestInterimCandidates) {
+            if (c && !list.includes(c)) list.push(c);
+          }
+        }
+        if (liveTextSpoken && !list.includes(liveTextSpoken)) {
+          list.unshift(liveTextSpoken);
+        }
+        return list;
+      }
 
       function stopVoiceAndProcess() {
         clearTimeout(voiceSilenceAutoStopTimer);
@@ -3477,11 +3597,7 @@
 
         try { recognition.stop(); } catch (_) {}
 
-        const candidates = Array.from(sessionCandidates);
-        if (liveTextSpoken && !candidates.includes(liveTextSpoken)) {
-          candidates.unshift(liveTextSpoken);
-        }
-
+        const candidates = collectAllCandidates();
         const result = evaluateBestVoiceCandidate(candidates);
 
         voiceBtn.title = 'Voice Search (Ctrl+Shift+V)';
@@ -3498,7 +3614,8 @@
 
       recognition.onstart = () => {
         isListeningVoice = true;
-        sessionCandidates.clear();
+        finalCandidates.clear();
+        latestInterimCandidates = [];
         liveTextSpoken = '';
         clearTimeout(voiceSilenceAutoStopTimer);
         setVoiceVisualState('listening', triedLocalSpeech ? '📡 Listening (On-Device)...' : '🔴 Listening...');
@@ -3510,17 +3627,22 @@
       recognition.onresult = event => {
         let interimText = '';
         let finalText = '';
+        latestInterimCandidates = [];
 
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           const res = event.results[i];
-          for (let j = 0; j < res.length; j++) {
-            const transcript = res[j].transcript.trim();
-            if (transcript) sessionCandidates.add(transcript);
-          }
           if (res.isFinal) {
             finalText += res[0].transcript + ' ';
+            for (let j = 0; j < res.length; j++) {
+              const t = res[j].transcript.trim();
+              if (t) finalCandidates.add(t);
+            }
           } else {
             interimText += res[0].transcript;
+            for (let j = 0; j < res.length; j++) {
+              const t = res[j].transcript.trim();
+              if (t) latestInterimCandidates.push(t);
+            }
           }
         }
 
@@ -3528,52 +3650,15 @@
         if (liveTextSpoken) {
           byId('searchInput').value = liveTextSpoken;
           byId('clearSearch').style.display = 'block';
+          showVoiceAnswer('listening', '🎙️ Hearing you...', liveTextSpoken, 'Hearing: <em>"' + esc(liveTextSpoken) + '"</em>', '', 0);
 
-          // LIVE REAL-TIME COMMAND EXECUTION:
-          // Check if user spoke a complete Ward command (e.g. "Ward 1", "Ward 23", "Ward No 11", "वार्ड 23")
-          const liveWard = parseWardQuery(liveTextSpoken);
-          if (liveWard !== null) {
-            if (byId('wardSelect')) byId('wardSelect').value = String(liveWard);
-            clearActiveCircuit(false);
-            applyFilters(true);
-
-            const wData = wardsByNumber.get(String(liveWard)) || { ward: String(liveWard), count: 0 };
-            showVoiceAnswer('listening', '🔴 Ward ' + liveWard + ' Detected', liveTextSpoken,
-              '🏛️ <strong>Ward ' + liveWard + '</strong> located (<strong>' + (wData.count || 0).toLocaleString() + '</strong> lights in Guwahati). Finalizing…', '', 0);
-
-            clearTimeout(voiceSilenceAutoStopTimer);
-            voiceSilenceAutoStopTimer = setTimeout(() => {
-              if (isListeningVoice) stopVoiceAndProcess();
-            }, 650);
-            return;
-          }
-
-          // Check if user spoke a complete Panel command (e.g. "Panel 45", "Panel 215")
-          const panelMatch = liveTextSpoken.match(/(?:panel|p|ccms)?\s*[-–—:]?\s*(\d+)/i);
-          const parsedPanelNum = panelMatch ? parseInt(panelMatch[1], 10) : null;
-          if (parsedPanelNum !== null && panelByNumMap.has(parsedPanelNum) && /\b(?:panel|p|ccms)\b/i.test(liveTextSpoken)) {
-            const pObj = panelByNumMap.get(parsedPanelNum);
-            activatePanelCircuit(pObj.key, true);
-            const count = lightCountsByPanel.get(pObj.key) || pObj.count || 0;
-            showVoiceAnswer('listening', '🔴 Panel ' + parsedPanelNum + ' Detected', liveTextSpoken,
-              '⚡ <strong>' + esc(pObj.label) + '</strong> (' + count + ' lights). Finalizing…', '', 0);
-
-            clearTimeout(voiceSilenceAutoStopTimer);
-            voiceSilenceAutoStopTimer = setTimeout(() => {
-              if (isListeningVoice) stopVoiceAndProcess();
-            }, 650);
-            return;
-          }
-
-          showVoiceAnswer('listening', '🔴 Listening...', liveTextSpoken, 'Hearing: <em>"' + esc(liveTextSpoken) + '"</em>', '', 0);
-
-          // Auto-stop on pause after speaking command
+          // Wait for complete speech (never jump prematurely on partial interim digits like "Panel 2" before "215")
           clearTimeout(voiceSilenceAutoStopTimer);
           voiceSilenceAutoStopTimer = setTimeout(() => {
-            if (isListeningVoice && (liveTextSpoken || sessionCandidates.size > 0)) {
+            if (isListeningVoice && (liveTextSpoken || finalCandidates.size > 0 || latestInterimCandidates.length > 0)) {
               stopVoiceAndProcess();
             }
-          }, 1800);
+          }, finalText.trim() ? 180 : 1400);
         }
       };
 
@@ -3619,7 +3704,7 @@
 
       recognition.onend = () => {
         if (isListeningVoice) {
-          if (sessionCandidates.size > 0 || liveTextSpoken) {
+          if (finalCandidates.size > 0 || latestInterimCandidates.length > 0 || liveTextSpoken) {
             stopVoiceAndProcess();
           } else {
             isListeningVoice = false;
@@ -3633,7 +3718,7 @@
       voiceBtn.addEventListener('click', () => {
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         if (isListeningVoice) {
-          if (sessionCandidates.size > 0 || liveTextSpoken) {
+          if (finalCandidates.size > 0 || latestInterimCandidates.length > 0 || liveTextSpoken) {
             stopVoiceAndProcess();
           } else {
             try { recognition.stop(); } catch (_) {}

@@ -2523,7 +2523,8 @@
     if (!langOptions.includes(currentVoiceLang)) currentVoiceLang = 'en-IN';
     let audioCtx = null;
     let silenceTimer = null;
-    let sessionCandidates = new Set();
+    let finalCandidates = new Set();
+    let latestInterimCandidates = [];
     let liveTextSpoken = '';
 
     function normalizeIndicDigits(str) {
@@ -2579,8 +2580,8 @@
       if (!text) return null;
       const s = normalizeIndicDigits(text).toLowerCase().trim();
 
-      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
-      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i;
+      const wardPattern = /(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt|warr)\s*(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*[-–—:#]?\s*(\d+)/i;
+      const numFirstPattern = /(\d+)\s*(?:number|no\.?|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)?\s*(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt|warr)/i;
 
       const m = s.match(wardPattern) || s.match(numFirstPattern);
       if (m) {
@@ -2588,11 +2589,16 @@
         if (num >= 1 && num <= 60) return num;
       }
 
-      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word)/i.test(s);
+      const isWard = /(?:ward|वार्ड|ৱাৰ্ড|waad|word|warr)\b|(?:board|world|watt)\b(?=\s*(?:no\.?|number|num)?\s*(?:\d+|[a-z]+))/i.test(s);
       if (isWard) {
         const cleanS = s
-          .replace(/(?:ward|वार्ड|ৱাৰ্ড|waad|word)/gi, ' ')
+          .replace(/(?:ward|वार्ड|ৱাৰ্ড|waad|word|board|world|watt|warr)/gi, ' ')
           .replace(/(?:no\.?|number|num|नंबर|नम्बर|नं\.?|নং|নম্বৰ)/gi, ' ')
+          .replace(/\b(?:to|too)\b/gi, 'two')
+          .replace(/\b(?:for|fore)\b/gi, 'four')
+          .replace(/\bwon\b/gi, 'one')
+          .replace(/\btree\b/gi, 'three')
+          .replace(/\bate\b/gi, 'eight')
           .trim();
 
         const dMatch = cleanS.match(/\b(\d+)\b/);
@@ -2608,6 +2614,10 @@
             const val = MULTILINGUAL_NUMBERS[phrase];
             if (val >= 1 && val <= 60) return val;
           }
+        }
+        if (typeof parseNumberInText === 'function') {
+          const seqNum = parseNumberInText(cleanS);
+          if (seqNum !== null && seqNum >= 1 && seqNum <= 60) return seqNum;
         }
         for (const t of tokens) {
           if (MULTILINGUAL_NUMBERS[t] !== undefined) {
@@ -2655,7 +2665,7 @@
     };
 
     const DIGIT_WORDS = {
-      'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4',
+      'zero': '0', 'o': '0', 'oh': '0', 'one': '1', 'won': '1', 'two': '2', 'three': '3', 'four': '4',
       'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9',
       'ek': '1', 'do': '2', 'teen': '3', 'chaar': '4', 'char': '4',
       'paanch': '5', 'panch': '5', 'chhah': '6', 'che': '6', 'saat': '7',
@@ -2858,20 +2868,102 @@
       }
     ];
 
+    function indicToLatin(input) {
+      if (!input) return '';
+      const s = String(input).normalize('NFC');
+      const map = {
+        'अ':'a','आ':'aa','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au',
+        'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ँ':'n','ः':'h','्':'',
+        'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng',
+        'च':'ch','छ':'ch','ज':'j','झ':'jh','ञ':'ny',
+        'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','ड़':'d','ढ़':'rh',
+        'त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+        'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m',
+        'य':'y','र':'r','ल':'l','व':'w','श':'sh','ष':'sh','स':'s','ह':'h',
+        'क़':'k','ख़':'kh','ग़':'g','ज़':'z','फ़':'f',
+        'অ':'a','আ':'aa','ই':'i','ঈ':'i','উ':'u','ঊ':'u','ঋ':'ri','এ':'e','ঐ':'ai','ও':'o','ঔ':'au',
+        'া':'a','ি':'i','ী':'i','ু':'u','ূ':'u','ৃ':'ri','ে':'e','ৈ':'ai','ো':'o','ৌ':'au','ং':'ng','ঁ':'n','ঃ':'h','্':'','্য':'y','্ৰ':'r',
+        'ক':'k','খ':'kh','গ':'g','ঘ':'gh','ঙ':'ng',
+        'চ':'ch','ছ':'ch','জ':'j','ঝ':'jh','ঞ':'ny',
+        'ট':'t','ঠ':'th','ড':'d','ঢ':'dh','ণ':'n','ড়':'r','ঢ়':'rh','ড়':'r','ঢ়':'rh',
+        'ত':'t','থ':'th','দ':'d','ধ':'dh','ন':'n','ৎ':'t',
+        'প':'p','ফ':'ph','ব':'b','ভ':'bh','ম':'m',
+        'য':'j','য়':'y','য়':'y','র':'r','ৰ':'r','ল':'l','ৱ':'w',
+        'শ':'s','ষ':'s','স':'s','হ':'h'
+      };
+      let out = '';
+      for (const ch of s) {
+        out += map[ch] !== undefined ? map[ch] : ch;
+      }
+      return out.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function toPhoneticKey(latin) {
+      if (!latin) return '';
+      return String(latin).toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .replace(/ph/g, 'f')
+        .replace(/bh/g, 'b')
+        .replace(/gh/g, 'g')
+        .replace(/kh/g, 'k')
+        .replace(/th/g, 't')
+        .replace(/dh/g, 'd')
+        .replace(/jh/g, 'j')
+        .replace(/sh/g, 's')
+        .replace(/ch/g, 'c')
+        .replace(/[vw]/g, 'b')
+        .replace(/z/g, 'j')
+        .replace(/q/g, 'k')
+        .replace(/aa+/g, 'a')
+        .replace(/ee+/g, 'i')
+        .replace(/oo+/g, 'u')
+        .replace(/(.)\1+/g, '$1');
+    }
+
     const ALL_CITY_ALIAS_FLAT = [];
     const CITY_META_BY_NAME = new Map();
+    const CITY_PHONETIC_TARGETS = [];
     for (const entry of CITY_ALIASES) {
       CITY_META_BY_NAME.set(entry.city, entry);
+      const latinTargets = new Set([entry.city.toLowerCase().replace('-', ' '), entry.city.toLowerCase().replace('-', '')]);
       for (const alias of entry.aliases) {
-        ALL_CITY_ALIAS_FLAT.push({ alias: alias.normalize('NFC').toLowerCase(), city: entry.city });
+        const cleanA = alias.normalize('NFC').toLowerCase();
+        ALL_CITY_ALIAS_FLAT.push({ alias: cleanA, city: entry.city });
+        if (/^[a-z0-9\s-]+$/.test(cleanA)) {
+          latinTargets.add(cleanA);
+          latinTargets.add(cleanA.replace(/[\s-]+/g, ''));
+        } else {
+          const lat = indicToLatin(cleanA);
+          if (lat) {
+            latinTargets.add(lat);
+            latinTargets.add(lat.replace(/[\s-]+/g, ''));
+          }
+        }
       }
+      const pKeys = new Set();
+      for (const lt of latinTargets) {
+        const pk = toPhoneticKey(lt);
+        if (pk && pk.length >= 3) pKeys.add(pk);
+      }
+      CITY_PHONETIC_TARGETS.push({
+        city: entry.city,
+        latinList: Array.from(latinTargets),
+        pKeyList: Array.from(pKeys)
+      });
     }
     ALL_CITY_ALIAS_FLAT.sort((a, b) => b.alias.length - a.alias.length);
 
     const PHONETIC_MAP = [
       [/\b(?:penal|panal|pannel|channel|final|candle|canal|banner|flannel|fanel|pnl)\b/gi, 'panel'],
-      [/\b(?:word|board|war|what|bird|wad|wourd|warr)\b(?=\s*(?:no\.?|number)?\s*(?:\d+|[a-z]+))/gi, 'ward'],
+      [/\b(?:word|board|war|what|bird|wad|wourd|warr|world|watt)\b(?=\s*(?:no\.?|number|num)?\s*(?:\d+|[a-z]+))/gi, 'ward'],
       [/\b(?:faze|faiz|face|fase|fees|place)\b(?=\s*(?:1|2|3|one|two|three|r|y|b|red|yellow|blue))/gi, 'phase'],
+      // Contextual spoken digit homophones across different speakers/accents
+      [/\b(panel|ward|phase|number|no\.?|p)\s+(?:to|too)\b/gi, '$1 2'],
+      [/\b(panel|ward|phase|number|no\.?|p)\s+(?:for|fore)\b/gi, '$1 4'],
+      [/\b(panel|ward|phase|number|no\.?|p)\s+won\b/gi, '$1 1'],
+      [/\b(panel|ward|phase|number|no\.?|p)\s+(?:tree|free)\b/gi, '$1 3'],
+      [/\b(panel|ward|phase|number|no\.?|p)\s+(?:ate|ait)\b/gi, '$1 8'],
+      [/\b(\d+)\s+(?:o|oh)\s+(\d+)\b/gi, '$1 0 $2'],
       [/\b(?:kharab|bandh|defective|dead|off|damaged|problem\s+wali)\s*(?:light|lights|battiyan|batti)?\b/gi, 'faulty lights'],
       // Hindi & Assamese fault / action phrasing (no \b on Unicode Indic scripts!)
       [/(?:खराब|बंद|टूटी|नहीं जल|काम नहीं|বেয়া|নষ্ট|বন্ধ|কাম নকৰা)/gi, ' not working '],
@@ -2883,17 +2975,17 @@
       [/(?:सबसे कम|আটাইতকৈ কম)/gi, ' lowest '],
       [/(?:किस शहर|कहाँ|कहां|কোন চহৰ|ক’ত|কত আছে)/gi, ' which city '],
       // Assam Cities Acoustic Normalization (English ASR variations)
-      [/\b(?:nowgong|na gaon|no gone|nagoan|naogaon)\b/gi, 'nagaon'],
-      [/\b(?:debrugarh|dibrugar|dibru garh|debrogarh|debroogarh|dibrugorh)\b/gi, 'dibrugarh'],
-      [/\b(?:nal bari|nalbadi|nolbari)\b/gi, 'nalbari'],
-      [/\b(?:tejpur|taste pur|tez pur|tespur|taspur)\b/gi, 'tezpur'],
-      [/\b(?:sealchar|sil car|shilchar|silcher|silsar)\b/gi, 'silchar'],
-      [/\b(?:lakhim pur|north lakhim pur|lakhimpur|uttar lakhimpur)\b/gi, 'north lakhimpur'],
-      [/\b(?:gola ghat|golaghat)\b/gi, 'golaghat'],
-      [/\b(?:bongai gaon|bongaigaun|bangaigaon)\b/gi, 'bongaigaon'],
-      [/\b(?:tin sukia|tinsukiya|tinsukhiya)\b/gi, 'tinsukia'],
-      [/\b(?:uttar guwahati|north guwahati|guwahati north|north gohati|north guhati)\b/gi, 'north-guwahati'],
-      [/\b(?:jor hat|jorhat|jorhaat)\b/gi, 'jorhat'],
+      [/\b(?:nowgong|na gaon|no gone|now gone|now go|no go|nagoan|naogaon|nougaon|na gaun)\b/gi, 'nagaon'],
+      [/\b(?:debrugarh|dibrugar|dibru garh|debrogarh|debroogarh|dibrugorh|de bru garh|d bro garh|d bro guard|dibru guard|dibru god|debra garh|debra guard|deep ru garh|the bru garh|dibru gadh)\b/gi, 'dibrugarh'],
+      [/\b(?:nal bari|nalbadi|nolbari|null bari|nul bari|nil bari|null body|nal body)\b/gi, 'nalbari'],
+      [/\b(?:tejpur|taste pur|taste poor|test pur|test poor|tez pur|tespur|taspur|tage pur|page pur|days pur|stage pur)\b/gi, 'tezpur'],
+      [/\b(?:sealchar|sil car|shilchar|silcher|silsar|see char|sea char|chill char|shell char|still char|silk char|sil jar)\b/gi, 'silchar'],
+      [/\b(?:lakhim pur|north lakhim pur|lakhimpur|uttar lakhimpur|north lucky pur|lackhimpur|lakhim poor)\b/gi, 'north lakhimpur'],
+      [/\b(?:gola ghat|golaghat|goal ghat|goal guard|gola guard|gold ghat|go la ghat|gola god|kola ghat|cola ghat)\b/gi, 'golaghat'],
+      [/\b(?:bongai gaon|bon gai gaon|bongaigaun|bangaigaon|bongai goon|bonga goon|bongai gone|bonga gone|bongo gaon)\b/gi, 'bongaigaon'],
+      [/\b(?:tin sukia|tinsukiya|tinsukhiya|teen sukia|teen sukiya|teen sukhia|tiny sukia|tin shukia|tin shukriya|3 sukia|3 sukiya|3 sukhia|three sukia)\b/gi, 'tinsukia'],
+      [/\b(?:uttar guwahati|north guwahati|guwahati north|north gohati|north guhati|north goa hati|north go ahati|not guwahati|nor guwahati|north gowhati)\b/gi, 'north-guwahati'],
+      [/\b(?:jor hat|jorhat|jorhaat|your heart|your hat|jor heart|jaw hat|geo hat|joy hat|jore hat|joarhat)\b/gi, 'jorhat'],
       // Hinglish phrasing
       [/\b(?:kitne?|kitna|kitni)\s+(?:light|lights|battiyan|batti)\s*(?:hai|hain)?\b/gi, 'how many lights'],
       [/\b(?:me|mein|par|pe)\s+(?:kitne?|kitna)\s+light\b/gi, 'how many lights'],
@@ -2922,15 +3014,23 @@
       return 'en';
     }
 
+    const CITY_STOP_WORDS = new Set([
+      'can', 'you', 'please', 'kindly', 'show', 'me', 'open', 'locate', 'find', 'search', 'for', 'go', 'to', 'focus',
+      'zoom', 'into', 'where', 'is', 'tell', 'about', 'view', 'display', 'see', 'check', 'the', 'a', 'an', 'in', 'of',
+      'at', 'on', 'city', 'town', 'municipality', 'location', 'map', 'area', 'place', 'lights', 'light', 'assam',
+      'status', 'summary', 'all', 'points', 'here', 'there', 'now', 'hey', 'hello', 'ok', 'google',
+      'ka', 'ki', 'ke', 'ko', 'mein', 'me', 'se', 'par', 'hai', 'hain', 'kahan', 'kaha', 'dikhao', 'batao', 'kholo'
+    ]);
+
     function matchCityInText(rawText) {
       if (!rawText) return null;
       const nfcLower = String(rawText).normalize('NFC').toLowerCase().trim();
       const phonLower = normalizePhonetics(rawText);
+      const indicLatin = indicToLatin(nfcLower);
 
       // 1. Exact alias substring match across English, Hindi (Devanagari), and Assamese/Bengali scripts
-      // Longest aliases are checked first ("North-Guwahati" before "Guwahati", "North Lakhimpur" before "Lakhimpur")
       for (const { alias, city } of ALL_CITY_ALIAS_FLAT) {
-        if (nfcLower.includes(alias) || phonLower.includes(alias)) {
+        if (nfcLower.includes(alias) || phonLower.includes(alias) || (indicLatin && indicLatin.includes(alias))) {
           return city;
         }
       }
@@ -2943,40 +3043,59 @@
         }
       }
 
-      // 3. Fuzzy match against Latin tokens (handles noisy TV mic transcriptions like "debrogarh", "tej poor", "silcher")
-      const cleanTokens = phonLower
-        .replace(/^(?:can you\s+)?(?:please\s+)?(?:show|open|locate|find|search|search for|go to|focus|zoom to|where is|tell me about)\s+/i, '')
-        .replace(/\b(?:city|town|municipality|location|map|lights?|assam)\b/gi, ' ')
+      // 3. Sliding n-gram & Phonetic-Skeleton matcher across English + transliterated Indic text
+      const latinSource = indicLatin && /[a-z]/.test(indicLatin) ? indicLatin : phonLower;
+      const rawTokens = latinSource
+        .replace(/[^a-z0-9\s-]/g, ' ')
         .trim()
         .split(/\s+/)
         .filter(Boolean);
+      const contentTokens = rawTokens.filter(t => !CITY_STOP_WORDS.has(t));
+      if (contentTokens.length === 0) return null;
 
-      if (cleanTokens.length > 0 && /^[a-z0-9\s-]+$/.test(cleanTokens.join(' '))) {
-        const cleanedPhrase = cleanTokens.join(' ');
-        let bestCity = null;
-        let bestSim = 0;
-        for (const entry of CITY_ALIASES) {
-          for (const alias of entry.aliases) {
-            if (!/^[a-z0-9\s-]+$/.test(alias)) continue;
-            const sim = calcStringSimilarity(cleanedPhrase, alias);
-            if (sim > bestSim) {
-              bestSim = sim;
-              bestCity = entry.city;
+      const candidatePhrases = [];
+      for (let i = 0; i < contentTokens.length; i++) {
+        candidatePhrases.push(contentTokens[i]);
+        if (i + 1 < contentTokens.length) {
+          candidatePhrases.push(contentTokens[i] + ' ' + contentTokens[i + 1]);
+          candidatePhrases.push(contentTokens[i] + contentTokens[i + 1]);
+        }
+        if (i + 2 < contentTokens.length) {
+          candidatePhrases.push(contentTokens[i] + ' ' + contentTokens[i + 1] + ' ' + contentTokens[i + 2]);
+          candidatePhrases.push(contentTokens[i] + contentTokens[i + 1] + contentTokens[i + 2]);
+        }
+      }
+
+      let bestCity = null;
+      let bestScore = 0;
+
+      for (const phrase of candidatePhrases) {
+        const cleanP = phrase.replace(/[^a-z0-9\s-]/g, '').trim();
+        if (cleanP.length < 4) continue;
+        const pKey = toPhoneticKey(cleanP);
+
+        for (const target of CITY_PHONETIC_TARGETS) {
+          for (const lt of target.latinList) {
+            const sim = calcStringSimilarity(cleanP, lt);
+            if (sim > bestScore) {
+              bestScore = sim;
+              bestCity = target.city;
             }
           }
-          // Single-token check (e.g. if user spoke "Tezpur city")
-          for (const tk of cleanTokens) {
-            if (tk.length < 4) continue;
-            const sim = calcStringSimilarity(tk, entry.city.toLowerCase().replace('-', ' '));
-            if (sim > bestSim) {
-              bestSim = sim;
-              bestCity = entry.city;
+          if (pKey.length >= 4) {
+            for (const tk of target.pKeyList) {
+              const pSim = calcStringSimilarity(pKey, tk) * 0.98;
+              if (pSim > bestScore) {
+                bestScore = pSim;
+                bestCity = target.city;
+              }
             }
           }
         }
-        if (bestCity && bestSim >= 0.74) {
-          return bestCity;
-        }
+      }
+
+      if (bestCity && bestScore >= 0.71) {
+        return bestCity;
       }
 
       return null;
@@ -3263,14 +3382,18 @@
 
       function stopAndProcessCandidates() {
         clearTimeout(silenceTimer);
-        if (!isListening && sessionCandidates.size === 0 && !liveTextSpoken) return;
+        if (!isListening && finalCandidates.size === 0 && latestInterimCandidates.length === 0 && !liveTextSpoken) return;
         isListening = false;
         setVoiceCard('processing', '⏳ Processing...');
         playTone('start');
         try { recognition.stop(); } catch (_) {}
 
-        const candidates = Array.from(sessionCandidates);
-        if (liveTextSpoken && !candidates.includes(liveTextSpoken)) candidates.unshift(liveTextSpoken);
+        const candidates = finalCandidates.size > 0
+          ? Array.from(finalCandidates)
+          : [...latestInterimCandidates];
+        if (liveTextSpoken && finalCandidates.size === 0 && !candidates.includes(liveTextSpoken)) candidates.unshift(liveTextSpoken);
+        finalCandidates.clear();
+        latestInterimCandidates = [];
 
         const result = evaluateBestVoiceCandidate(candidates);
         if (!result || result.score === 0 || (result.type === 'general' && result.score <= 40)) {
@@ -3285,7 +3408,8 @@
 
       recognition.onstart = () => {
         isListening = true;
-        sessionCandidates.clear();
+        finalCandidates.clear();
+        latestInterimCandidates = [];
         liveTextSpoken = '';
         playTone('start');
         setVoiceCard('listening', triedLocalSpeech ? '📡 Listening (On-Device)...' : '🔴 Listening...', 'Speak any city, panel or question (English / हिंदी / অসমীয়া):', 'Try: "Dibrugarh", "Tezpur", "North Guwahati", "Silchar"', true, false);
@@ -3294,12 +3418,15 @@
       recognition.onresult = event => {
         let interimText = '';
         let finalText = '';
+        latestInterimCandidates = [];
 
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           const res = event.results[i];
           for (let j = 0; j < res.length; j++) {
             const transcript = res[j].transcript.trim();
-            if (transcript) sessionCandidates.add(transcript);
+            if (!transcript) continue;
+            if (res.isFinal) finalCandidates.add(transcript);
+            else latestInterimCandidates.push(transcript);
           }
           if (res.isFinal) finalText += res[0].transcript + ' ';
           else interimText += res[0].transcript;
@@ -3316,13 +3443,13 @@
         if (finalText.trim()) {
           silenceTimer = setTimeout(() => {
             if (isListening) stopAndProcessCandidates();
-          }, 120);
+          }, 180);
         } else {
-          // If interim result already matches an unambiguous city name, auto-finalize smoothly after 950ms
+          // Wait long enough for multi-word queries before finalizing interim speech
           const quickCity = liveTextSpoken ? matchCityInText(liveTextSpoken) : null;
           silenceTimer = setTimeout(() => {
             if (isListening) stopAndProcessCandidates();
-          }, quickCity ? 950 : 1500);
+          }, quickCity ? 1250 : 1650);
         }
       };
 
@@ -3374,7 +3501,7 @@
       recognition.onend = () => {
         clearTimeout(silenceTimer);
         if (isListening) {
-          if (sessionCandidates.size > 0 || liveTextSpoken) stopAndProcessCandidates();
+          if (finalCandidates.size > 0 || latestInterimCandidates.length > 0 || liveTextSpoken) stopAndProcessCandidates();
           else {
             isListening = false;
             setVoiceCard('idle', '🎤 Idle');
@@ -3384,7 +3511,7 @@
 
       function triggerVoice() {
         if (isListening) {
-          if (sessionCandidates.size > 0 || liveTextSpoken) stopAndProcessCandidates();
+          if (finalCandidates.size > 0 || latestInterimCandidates.length > 0 || liveTextSpoken) stopAndProcessCandidates();
           else {
             try { recognition.stop(); } catch (_) {}
             isListening = false;
@@ -3432,23 +3559,48 @@
 
     function evaluateBestVoiceCandidate(candidates) {
       if (!candidates || candidates.length === 0) return null;
-      let best = null;
-      for (const cand of candidates) {
-        const text = (cand || '').trim();
-        if (!text) continue;
-        const res = processVoiceQueryCandidate(text);
-        if (!res) continue;
+      const evaluated = [];
+      const votes = new Map();
 
-        if (!best) {
-          best = res;
-        } else if (res.score > best.score) {
-          best = res;
-        } else if (res.score === best.score) {
-          if (res.type === 'panel' && best.type === 'panel') {
-            if ((res.panelNum || 0) > (best.panelNum || 0)) best = res;
-          } else if ((res.title || '').length > (best.title || '').length) {
-            best = res;
-          }
+      function keyForResult(res) {
+        if (!res) return '';
+        if (res.type === 'city') return `city:${res.city}`;
+        if (res.type === 'ward') return `ward:${res.ward}`;
+        if (res.type === 'panel') return `panel:${res.panelNum}`;
+        if (res.type === 'road') return `road:${res.title}`;
+        return `${res.type}:${res.title || res.query || ''}`;
+      }
+
+      for (let i = 0; i < candidates.length; i++) {
+        const text = (candidates[i] || '').trim();
+        if (!text) continue;
+        const rawRes = processVoiceQueryCandidate(text);
+        const phonText = normalizePhonetics(text);
+        const phonRes = phonText && phonText !== text.toLowerCase() ? processVoiceQueryCandidate(phonText) : null;
+
+        let chosen = rawRes;
+        if (phonRes && (!chosen || phonRes.score > chosen.score)) {
+          chosen = phonRes;
+        }
+        if (!chosen) continue;
+
+        const key = keyForResult(chosen);
+        if (key && chosen.type !== 'general') {
+          votes.set(key, (votes.get(key) || 0) + 1);
+        }
+        evaluated.push({ res: chosen, key, indexBonus: Math.max(0, 2 - i * 0.25) });
+      }
+
+      let best = null;
+      let bestFinalScore = -Infinity;
+      for (const item of evaluated) {
+        const voteCount = item.key ? (votes.get(item.key) || 1) : 1;
+        const consensusBoost = item.res.type === 'general' ? 0 : Math.min(16, (voteCount - 1) * 4);
+        const finalScore = item.res.score + consensusBoost + item.indexBonus;
+        if (!best || finalScore > bestFinalScore ||
+            (finalScore === bestFinalScore && item.res.type === 'panel' && best.type === 'panel' && (item.res.panelNum || 0) > (best.panelNum || 0))) {
+          best = item.res;
+          bestFinalScore = finalScore;
         }
       }
       return best;
@@ -4047,13 +4199,12 @@
       if (isPanelIntent) {
         const num = parseNumberInText(lower);
         if (num !== null) {
-          const pTarget = String(num);
           const matchedPanel = searchCatalog.panels.find(p => {
-            const pNumMatch = p.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
-            return (pNumMatch && parseInt(pNumMatch[1], 10) === num) || p.label.toLowerCase().includes(pTarget);
+            const pNumMatch = p.label.match(/(?:panel|p)\s*(?:no\.?|number)?\s*[-–—:]?\s*(\d+)/i);
+            return pNumMatch && parseInt(pNumMatch[1], 10) === num;
           });
           if (matchedPanel) {
-            const pNumMatch = matchedPanel.label.match(/(?:panel|p)\s*[-–—:]?\s*(\d+)/i);
+            const pNumMatch = matchedPanel.label.match(/(?:panel|p)\s*(?:no\.?|number)?\s*[-–—:]?\s*(\d+)/i);
             const matchedNum = pNumMatch ? parseInt(pNumMatch[1], 10) : num;
             return {
               type: 'panel',
@@ -4068,10 +4219,18 @@
         }
       }
 
-      // 4. Road Substring or Token Match
+      // 4. Road Substring or Token Match (with stopword & phonetic skeleton guard)
+      const VOICE_ROAD_STOPWORDS = new Set([
+        'road', 'rd', 'path', 'lane', 'bylane', 'byelane', 'bye', 'street', 'st', 'marg', 'highway',
+        'nh', 'area', 'ward', 'panel', 'city', 'town', 'light', 'lights', 'pole', 'poles', 'show',
+        'open', 'find', 'search', 'where', 'near', 'from', 'to', 'and', 'in', 'of', 'the', 'no', 'number'
+      ]);
+      const qClean = lower.replace(/[^a-z0-9]+/g, ' ').trim();
+      const qMeaningful = qClean.split(/\s+/).filter(t => t.length >= 2 && !VOICE_ROAD_STOPWORDS.has(t));
+
       for (const r of searchCatalog.roads) {
         const roadClean = r.label.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-        if (roadClean.length >= 3 && (lower.includes(roadClean) || roadClean.includes(lower))) {
+        if (roadClean.length >= 4 && (lower.includes(roadClean) || (qMeaningful.length > 0 && lower.length >= 4 && roadClean.includes(lower)))) {
           return {
             type: 'road',
             score: 95,
@@ -4083,37 +4242,42 @@
         }
       }
 
-      // 5. Fuzzy Match across all Roads and Cities
-      let bestRoad = null;
-      let bestSim = 0;
-      for (let i = 0; i < searchCatalog.roads.length; i++) {
-        const r = searchCatalog.roads[i];
-        const rTokens = r.label.toLowerCase().split(/\s+/);
-        const cTokens = lower.split(/\s+/);
-        let sumScore = 0;
-        for (const ct of cTokens) {
-          let maxT = 0;
-          for (const rt of rTokens) {
-            const sim = calcStringSimilarity(ct, rt);
-            if (sim > maxT) maxT = sim;
+      // 5. Fuzzy Match across all Roads using lexical + phonetic skeleton similarity
+      if (qMeaningful.length > 0) {
+        let bestRoad = null;
+        let bestSim = 0;
+        for (let i = 0; i < searchCatalog.roads.length; i++) {
+          const r = searchCatalog.roads[i];
+          const rTokens = r.label.toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(t => t.length >= 2 && !VOICE_ROAD_STOPWORDS.has(t));
+          if (rTokens.length === 0) continue;
+          let sumScore = 0;
+          for (const ct of qMeaningful) {
+            const cSkel = toPhoneticKey(ct);
+            let maxT = 0;
+            for (const rt of rTokens) {
+              const directSim = calcStringSimilarity(ct, rt);
+              const phonSim = (cSkel.length >= 3) ? calcStringSimilarity(cSkel, toPhoneticKey(rt)) * 0.96 : 0;
+              const sim = Math.max(directSim, phonSim);
+              if (sim > maxT) maxT = sim;
+            }
+            sumScore += maxT;
           }
-          sumScore += maxT;
+          const avgScore = sumScore / qMeaningful.length;
+          if (avgScore > bestSim) {
+            bestSim = avgScore;
+            bestRoad = r;
+          }
         }
-        const avgScore = sumScore / cTokens.length;
-        if (avgScore > bestSim) {
-          bestSim = avgScore;
-          bestRoad = r;
+        if (bestRoad && bestSim >= 0.76) {
+          return {
+            type: 'road',
+            score: 85,
+            road: bestRoad,
+            title: bestRoad.label,
+            speech: `${bestRoad.label} located in ${bestRoad.city}.`,
+            answer: `<strong>${bestRoad.label}</strong> located in ${bestRoad.city} with <strong>${bestRoad.count}</strong> lights.`
+          };
         }
-      }
-      if (bestRoad && bestSim >= 0.72) {
-        return {
-          type: 'road',
-          score: 85,
-          road: bestRoad,
-          title: bestRoad.label,
-          speech: `${bestRoad.label} located in ${bestRoad.city}.`,
-          answer: `<strong>${bestRoad.label}</strong> located in ${bestRoad.city} with <strong>${bestRoad.count}</strong> lights.`
-        };
       }
 
       // 6. General fallback
